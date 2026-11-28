@@ -1,0 +1,155 @@
+import type {
+  FulfillmentStatus,
+  OrderType,
+  PaymentStatusCode,
+  SchoolLevel,
+} from '../types';
+
+export function formatCents(cents: number): string {
+  const sign = cents < 0 ? '-' : '';
+  return `${sign}$${(Math.abs(cents) / 100).toFixed(2)}`;
+}
+
+export function dollarsToCents(raw: string): number {
+  const cleaned = raw.replace(/[^0-9.-]/g, '').trim();
+  const parsed = Number(cleaned);
+  if (!Number.isFinite(parsed)) return 0;
+  return Math.round(parsed * 100);
+}
+
+/**
+ * Formats Salvadoran DUI input automatically as 00000000-0 while typing.
+ */
+export function formatDuiInput(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 9);
+  if (digits.length <= 8) return digits;
+  return `${digits.slice(0, 8)}-${digits.slice(8)}`;
+}
+
+/**
+ * Formats Salvadoran phone/WhatsApp input cleanly as 0000-0000 (or international +digits).
+ */
+export function formatPhoneInput(raw: string): string {
+  const trimmed = raw.trimStart();
+  if (trimmed.startsWith('+')) {
+    return `+${trimmed.slice(1).replace(/[^\d\s-]/g, '').slice(0, 15)}`;
+  }
+  const digits = raw.replace(/\D/g, '').slice(0, 8);
+  if (digits.length <= 4) return digits;
+  return `${digits.slice(0, 4)}-${digits.slice(4)}`;
+}
+
+export function getTodayLocalISO(): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+export function getCurrentWeekRange(): {
+  weekStart: string;
+  weekEnd: string;
+  isMonday: boolean;
+} {
+  const now = new Date();
+  const day = now.getDay(); // 0=Sun, 1=Mon ... 6=Sat
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMonday);
+  const saturday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 5);
+
+  const fmt = (d: Date) => {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+
+  return {
+    weekStart: fmt(monday),
+    weekEnd: fmt(saturday),
+    isMonday: day === 1,
+  };
+}
+
+export function downloadCsvTemplate(filename: string, csvContent: string): void {
+  const bom = '\uFEFF';
+  const blob = new Blob([bom + csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+export const CATEGORY_LABELS: Record<string, string> = {
+  DESAYUNOS: 'Desayunos',
+  ALMUERZOS: 'Almuerzos',
+  PUPUSAS_SNACKS: 'Pupusas y Snacks',
+  BEBIDAS: 'Bebidas',
+  COMBOS: 'Combos',
+  COMPLEMENTOS: 'Complementos',
+};
+
+export function getCategoryLabel(
+  slug: string,
+  categories?: Array<{ slug: string; name: string }>
+): string {
+  const match = categories?.find((c) => c.slug === slug);
+  if (match) return match.name;
+  return CATEGORY_LABELS[slug] || slug;
+}
+
+export const SCHOOL_LEVEL_LABELS: Record<SchoolLevel, string> = {
+  PARVULARIA: 'Parvularia',
+  PRIMER_CICLO: '1° Ciclo',
+  CUARTO_A_BACHILLERATO: '4° a Bachillerato',
+  PERSONAL: 'Personal / Docente',
+};
+
+export const GRADES_BY_LEVEL: Record<SchoolLevel, string[]> = {
+  PARVULARIA: ['Parvularia 4', 'Parvularia 5', 'Kínder 5', 'Preparatoria'],
+  PRIMER_CICLO: ['1° Grado', '2° Grado', '3° Grado'],
+  CUARTO_A_BACHILLERATO: [
+    '4° Grado',
+    '5° Grado',
+    '6° Grado',
+    '7° Grado',
+    '8° Grado',
+    '9° Grado',
+    '1° Bachillerato',
+    '2° Bachillerato',
+    '3° Bachillerato',
+  ],
+  PERSONAL: [],
+};
+
+export const SECTION_OPTIONS = ['A', 'B', 'C', 'D', 'Única'];
+
+export const RELATIONSHIP_OPTIONS = [
+  'Madre',
+  'Padre',
+  'Encargado/a',
+  'Abuelo/a',
+  'Tío/a',
+  'Cuenta Propia (Docente / Personal)',
+  'Otro',
+];
+
+export const PAYMENT_STATUS_LABELS: Record<PaymentStatusCode, string> = {
+  '/': '/ Cancelado (Contado)',
+  P: 'P Pendiente',
+  C: 'C Crédito',
+};
+
+export const ORDER_TYPE_LABELS: Record<OrderType, string> = {
+  POS_DIRECTO: 'Venta Directa (POS)',
+  RESERVA_PARVULARIA_1CICLO: 'Reserva Parvularia / 1° Ciclo',
+  RESERVA_4_BACHILLERATO: 'Reserva 4° a Bachillerato',
+};
+
+export const FULFILLMENT_LABELS: Record<FulfillmentStatus, string> = {
+  PENDING: 'Pendiente',
+  PREPARING: 'En preparación',
+  DELIVERED: 'Entregado',
+  CANCELLED: 'Cancelado',
+};

@@ -1,0 +1,24 @@
+{
+  "name": "francos-cafeteria-pos",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sistema POS y control de créditos escolares para Franco's Cafetería y Catering",
+  "scripts": {
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "db:init": "npm --prefix backend run db:init",
+    "db:seed": "npm --prefix backend run db:seed",
+    "db:backup": "npm --prefix backend run db:backup",
+    "package:usb": "node scripts/build-usb-package.mjs",
+    "lint": "eslint backend/src backend/tests frontend/src",
+    "test": "npm --prefix backend test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.15.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.14.0",
+    "typescript-eslint": "^8.74.0"
+  }
+}

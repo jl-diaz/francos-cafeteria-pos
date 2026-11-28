@@ -1,0 +1,16 @@
+node_modules/
+dist/
+release-usb/
+backend/bin/*.exe
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+backups/*
+!backups/.gitkeep
+coverage/
+*.log
+*.tsbuildinfo
+.vite/
+.env
+.DS_Store
+Thumbs.db
