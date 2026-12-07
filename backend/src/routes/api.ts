@@ -245,6 +245,9 @@ export function createApiRouter(db: Database.Database): Router {
     const schema = z
       .object({
         business_name: z.string().trim().min(2).max(120).optional(),
+        business_slogan: z.string().trim().min(2).max(160).optional(),
+        business_phone: z.string().trim().min(4).max(40).optional(),
+        business_owner: z.string().trim().min(2).max(120).optional(),
         school_name: z.string().trim().min(2).max(120).optional(),
         city: z.string().trim().min(2).max(120).optional(),
         printer_model: z.string().trim().min(2).max(60).optional(),
@@ -438,6 +441,15 @@ export function createApiRouter(db: Database.Database): Router {
     );
   });
 
+  router.get('/families/blank-contract.pdf', async (req, res) => {
+    const settings = getAllSettings(db);
+    const pdfBuffer = await generateFamilyContractPdf(null, [], settings);
+    const disposition = req.query.inline === '1' ? 'inline' : 'attachment';
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `${disposition}; filename="Formato-Registro-Credito-En-Blanco.pdf"`);
+    res.send(pdfBuffer);
+  });
+
   router.get('/families/:id', (req, res) => {
     const id = parseId(req.params.id);
     const details = getFamilyWithDetails(db, id);
@@ -482,16 +494,34 @@ export function createApiRouter(db: Database.Database): Router {
     .max(30)
     .refine((v) => v.replace(/\D/g, '').length >= 8, 'Ingresa un número de WhatsApp válido (mínimo 8 dígitos).');
 
+  const optionalEmailSchema = z
+    .string()
+    .trim()
+    .max(120)
+    .refine((v) => v === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), 'Ingresa un correo electrónico válido.')
+    .optional();
+
+  const optionalStartDateSchema = z
+    .string()
+    .trim()
+    .refine((v) => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v), 'Formato de fecha inválido (usa YYYY-MM-DD).')
+    .optional();
+
   router.post('/families', requireAdmin, (req, res) => {
     const schema = z.object({
       account_code: z.string().trim().max(32).optional(),
       guardian_name: z.string().trim().min(2, 'Nombre del responsable obligatorio').max(150),
       dui: optionalDuiSchema,
       whatsapp: whatsappSchema,
+      secondary_phone: z.string().trim().max(30).optional(),
+      email: optionalEmailSchema,
+      address: z.string().trim().max(250).optional(),
       relationship: z.string().trim().max(60).optional(),
       account_type: z.enum(['FAMILY', 'INDIVIDUAL']).optional(),
       weekly_limit_cents: z.number().int().min(0).optional(),
       payment_method_pref: z.enum(['EFECTIVO', 'TRANSFERENCIA', 'PREPAGO']).optional(),
+      payment_day: z.string().trim().max(40).optional(),
+      credit_start_date: optionalStartDateSchema,
       initial_balance_cents: z.number().int().optional(),
       contract_signed: z.boolean().optional(),
       notes: z.string().max(500).optional(),
@@ -538,10 +568,15 @@ export function createApiRouter(db: Database.Database): Router {
       guardian_name: z.string().trim().min(2).max(150).optional(),
       dui: optionalDuiSchema,
       whatsapp: whatsappSchema.optional(),
+      secondary_phone: z.string().trim().max(30).optional(),
+      email: optionalEmailSchema,
+      address: z.string().trim().max(250).optional(),
       relationship: z.string().trim().max(60).optional(),
       account_type: z.enum(['FAMILY', 'INDIVIDUAL']).optional(),
       weekly_limit_cents: z.number().int().min(0).optional(),
       payment_method_pref: z.enum(['EFECTIVO', 'TRANSFERENCIA', 'PREPAGO']).optional(),
+      payment_day: z.string().trim().max(40).optional(),
+      credit_start_date: optionalStartDateSchema,
       initial_balance_cents: z.number().int().optional(),
       contract_signed: z.boolean().optional(),
       status: z.enum(['ACTIVE', 'SUSPENDED', 'INACTIVE']).optional(),
@@ -1071,10 +1106,15 @@ export function createApiRouter(db: Database.Database): Router {
             guardian_name: z.string().trim().min(2).max(150),
             dui: z.string().max(20).nullable(),
             whatsapp: z.string().trim().min(4).max(30),
+            secondary_phone: z.string().trim().max(30).optional(),
+            email: z.string().trim().max(120).optional(),
+            address: z.string().trim().max(250).optional(),
             relationship: z.string().trim().max(60),
             account_type: z.enum(['FAMILY', 'INDIVIDUAL']),
             weekly_limit_cents: z.number().int().min(0),
             payment_method_pref: z.enum(['EFECTIVO', 'TRANSFERENCIA', 'PREPAGO']),
+            payment_day: z.string().trim().max(40).optional(),
+            credit_start_date: z.string().trim().max(20).optional(),
             initial_balance_cents: z.number().int(),
             contract_signed: z.boolean(),
             action: z.enum(['CREATE', 'UPDATE']),
@@ -1123,8 +1163,18 @@ export function createApiRouter(db: Database.Database): Router {
   });
 
   router.get('/audit-logs', requireAdmin, (req, res) => {
-    const limit = req.query.limit ? Math.min(200, Math.max(1, Number(req.query.limit))) : 50;
-    res.json(listAuditLogs(db, limit));
+    const rawScope = typeof req.query.scope === 'string' ? req.query.scope : 'all';
+    const scope = rawScope === 'day' || rawScope === 'week' ? rawScope : 'all';
+    const date =
+      typeof req.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date)
+        ? req.query.date
+        : getLocalIsoDate();
+    const limit = req.query.limit
+      ? Math.min(500, Math.max(1, Number(req.query.limit)))
+      : scope === 'all'
+      ? 50
+      : 250;
+    res.json(listAuditLogs(db, { scope, date, limit }));
   });
 
   router.post('/backup', requireAdmin, async (_req, res) => {

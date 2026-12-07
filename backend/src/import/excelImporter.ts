@@ -57,10 +57,15 @@ export interface FamilyImportGroup {
   guardian_name: string;
   dui: string | null;
   whatsapp: string;
+  secondary_phone?: string;
+  email?: string;
+  address?: string;
   relationship: string;
   account_type: AccountType;
   weekly_limit_cents: number;
   payment_method_pref: PaymentMethodPref;
+  payment_day?: string;
+  credit_start_date?: string;
   initial_balance_cents: number;
   contract_signed: boolean;
   action: 'CREATE' | 'UPDATE';
@@ -145,7 +150,12 @@ function parseCategory(
 
 function inferSchoolLevel(levelRaw: string, gradeRaw: string): SchoolLevel {
   const combined = normalizeHeader(`${levelRaw} ${gradeRaw}`);
-  if (combined.includes('parvularia') || combined.includes('kinder') || combined.includes('prepa')) {
+  if (
+    combined.includes('primera_infancia') ||
+    combined.includes('parvularia') ||
+    combined.includes('kinder') ||
+    combined.includes('prepa')
+  ) {
     return 'PARVULARIA';
   }
   if (
@@ -457,11 +467,16 @@ export async function previewFamiliesImport(
       'nombre_responsable',
     ]);
     const whatsapp = pickField(data, ['whatsapp', 'telefono', 'celular', 'tel']);
+    const secondaryPhone = pickField(data, ['otro_telefono', 'telefono_2', 'telefono_secundario', 'secondary_phone']);
+    const email = pickField(data, ['correo', 'correo_electronico', 'email', 'e_mail']);
+    const address = pickField(data, ['direccion', 'address', 'domicilio']);
     const dui = pickField(data, ['dui', 'documento']) || null;
     const relationship = pickField(data, ['parentesco', 'relacion', 'relationship']) || 'Padre/Madre';
     const typeRaw = normalizeHeader(pickField(data, ['tipo_cuenta', 'tipo', 'account_type']));
     const limitRaw = pickField(data, ['limite_semanal', 'limite', 'weekly_limit']);
     const prefRaw = normalizeHeader(pickField(data, ['forma_pago', 'pago_preferido', 'payment_method_pref']));
+    const paymentDay = pickField(data, ['dia_pago', 'dia_de_pago', 'payment_day']) || 'Sábado';
+    const creditStartDate = pickField(data, ['fecha_inicio', 'fecha_inicio_credito', 'credit_start_date']);
     const initialRaw = pickField(data, ['saldo_inicial', 'saldo_anterior', 'initial_balance']);
     const contractRaw = pickField(data, ['contrato_firmado', 'contrato', 'contract_signed']);
 
@@ -537,10 +552,15 @@ export async function previewFamiliesImport(
         guardian_name: guardianName,
         dui,
         whatsapp,
+        secondary_phone: secondaryPhone,
+        email,
+        address,
         relationship,
         account_type: accountType,
         weekly_limit_cents: limitCents,
         payment_method_pref: paymentPref,
+        payment_day: paymentDay,
+        credit_start_date: /^\d{4}-\d{2}-\d{2}$/.test(creditStartDate) ? creditStartDate : undefined,
         initial_balance_cents: initialCents,
         contract_signed: parseBooleanCell(contractRaw, false),
         action: existingId ? 'UPDATE' : 'CREATE',
@@ -602,10 +622,15 @@ export function commitFamiliesImport(
           guardian_name: fam.guardian_name,
           dui: fam.dui,
           whatsapp: fam.whatsapp,
+          secondary_phone: fam.secondary_phone,
+          email: fam.email,
+          address: fam.address,
           relationship: fam.relationship,
           account_type: fam.account_type,
           weekly_limit_cents: fam.weekly_limit_cents,
           payment_method_pref: fam.payment_method_pref,
+          payment_day: fam.payment_day,
+          credit_start_date: fam.credit_start_date,
           initial_balance_cents: fam.initial_balance_cents,
           contract_signed: fam.contract_signed,
         });
@@ -638,10 +663,15 @@ export function commitFamiliesImport(
           guardian_name: fam.guardian_name,
           dui: fam.dui,
           whatsapp: fam.whatsapp,
+          secondary_phone: fam.secondary_phone,
+          email: fam.email,
+          address: fam.address,
           relationship: fam.relationship,
           account_type: fam.account_type,
           weekly_limit_cents: fam.weekly_limit_cents,
           payment_method_pref: fam.payment_method_pref,
+          payment_day: fam.payment_day,
+          credit_start_date: fam.credit_start_date,
           initial_balance_cents: fam.initial_balance_cents,
           contract_signed: fam.contract_signed,
           students: fam.students.map((st) => ({

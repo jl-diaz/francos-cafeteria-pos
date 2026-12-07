@@ -569,6 +569,79 @@ export function AccountsPage({
       >
         {selectedStatement && (
           <div className="space-y-4">
+            {/* Summary Formula Strip */}
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 rounded-2xl bg-stone-50 border border-stone-200 p-3 text-center">
+              <div>
+                <p className="text-[10px] font-bold text-stone-500 uppercase">Saldo ant.</p>
+                <p className="text-sm font-bold text-stone-900">
+                  {formatCents(selectedStatement.previous_balance_cents)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] font-bold text-stone-500 uppercase">Semana</p>
+                <p className="text-sm font-bold text-stone-900">
+                  {formatCents(selectedStatement.week_consumption_cents)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] font-bold text-stone-500 uppercase">Total (Sem.+Ant.)</p>
+                <p className="text-sm font-bold text-stone-900">
+                  {formatCents(selectedStatement.subtotal_with_previous_cents)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] font-bold text-stone-500 uppercase">Abono / Disp.</p>
+                <p className="text-sm font-bold text-[#477C31]">
+                  {formatCents(selectedStatement.week_payments_cents)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] font-bold text-stone-500 uppercase">
+                  {selectedStatement.available_credit_cents > 0 ? 'Saldo disp.' : 'Total a pagar'}
+                </p>
+                <p
+                  className={`text-sm font-bold ${
+                    selectedStatement.available_credit_cents > 0
+                      ? 'text-[#477C31]'
+                      : 'text-[#9A761D]'
+                  }`}
+                >
+                  {selectedStatement.available_credit_cents > 0
+                    ? formatCents(selectedStatement.available_credit_cents)
+                    : formatCents(selectedStatement.total_due_cents)}
+                </p>
+              </div>
+            </div>
+
+            {/* Consolidated Daily Totals ("TOTAL POR DIA") */}
+            {selectedStatement.daily_breakdown.length > 0 && (
+              <div className="rounded-2xl border border-stone-200 p-3.5 space-y-2">
+                <p className="text-xs font-bold text-stone-800 uppercase tracking-wide">
+                  Resumen por Día (Total por Día)
+                </p>
+                <div className="space-y-1.5">
+                  {selectedStatement.daily_breakdown.map((day) => (
+                    <div
+                      key={day.date}
+                      className="flex flex-wrap items-center justify-between gap-2 text-xs rounded-xl bg-stone-50 border border-stone-100 px-3 py-2"
+                    >
+                      <div>
+                        <strong className="text-stone-900">{day.date}</strong>
+                        <span className="text-stone-500 ml-2">
+                          {day.students
+                            .map((s) => `${s.student_name}: ${formatCents(s.subtotal_cents)}`)
+                            .join(' • ')}
+                        </span>
+                      </div>
+                      <span className="font-bold text-stone-900">
+                        Total día: {formatCents(day.total_cents)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {selectedStatement.students_breakdown.map((student) => (
               <div
                 key={student.student_id}

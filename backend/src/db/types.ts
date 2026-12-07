@@ -41,10 +41,15 @@ export interface Family {
   guardian_name: string;
   dui: string | null;
   whatsapp: string;
+  secondary_phone: string;
+  email: string;
+  address: string;
   relationship: string;
   account_type: AccountType;
   weekly_limit_cents: number;
   payment_method_pref: PaymentMethodPref;
+  payment_day: string;
+  credit_start_date: string;
   initial_balance_cents: number;
   contract_signed: number;
   status: FamilyStatus;
@@ -153,30 +158,42 @@ export interface AuditLogEntry {
   created_at: string;
 }
 
+export interface WeeklyStatementOrder {
+  order_id: number;
+  order_number: string;
+  consumed_at: string;
+  total_cents: number;
+  items: OrderItem[];
+}
+
+export interface WeeklyStatementStudentGroup {
+  student_id: number;
+  student_name: string;
+  grade: string;
+  section: string;
+  subtotal_cents: number;
+  orders: WeeklyStatementOrder[];
+}
+
+export interface WeeklyStatementDayGroup {
+  date: string;
+  total_cents: number;
+  students: WeeklyStatementStudentGroup[];
+}
+
 export interface WeeklyStatement {
   family: FamilyBalanceRow;
   week_start: string;
   week_end: string;
   previous_balance_cents: number;
   week_consumption_cents: number;
+  subtotal_with_previous_cents: number;
   week_payments_cents: number;
   total_due_cents: number;
   available_credit_cents: number;
   dispatched: boolean;
   dispatched_at: string | null;
-  students_breakdown: Array<{
-    student_id: number;
-    student_name: string;
-    grade: string;
-    section: string;
-    subtotal_cents: number;
-    orders: Array<{
-      order_id: number;
-      order_number: string;
-      consumed_at: string;
-      total_cents: number;
-      items: OrderItem[];
-    }>;
-  }>;
+  students_breakdown: WeeklyStatementStudentGroup[];
+  daily_breakdown: WeeklyStatementDayGroup[];
   payments: Payment[];
 }

@@ -77,7 +77,7 @@ export function seedDatabase(db: Database.Database): {
     students: [
       {
         full_name: 'Sophie Esquivel',
-        grade: 'Kínder 5',
+        grade: 'Parvularia 5',
         section: 'A',
         school_level: 'PARVULARIA',
       },

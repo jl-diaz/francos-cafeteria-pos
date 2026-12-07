@@ -19,7 +19,7 @@ const DOC_STYLE = {
 };
 
 const SCHOOL_LEVEL_ES: Record<SchoolLevel, string> = {
-  PARVULARIA: 'Parvularia',
+  PARVULARIA: 'Primera Infancia',
   PRIMER_CICLO: '1° Ciclo',
   CUARTO_A_BACHILLERATO: '4° a Bachillerato',
   PERSONAL: 'Personal / Docente',
@@ -60,17 +60,20 @@ function drawDocumentHeader(
 ): number {
   const left = 44;
   const contentWidth = doc.page.width - left * 2;
-  const topY = 38;
+  const topY = 34;
   const logoPath = resolveLogoPath();
 
-  const businessName = settings.business_name || "Franco's Cafetería y Catering";
+  const businessName = settings.business_name || "Franco's Cafetería and Catering";
+  const businessSlogan = settings.business_slogan || 'La comida hecha con amor alimenta el corazón';
+  const businessPhone = settings.business_phone || '7942-4666';
+  const businessOwner = settings.business_owner || 'Maribel Hernandez Sosa';
   const schoolName = settings.school_name || 'Colegio García Flamenco';
   const city = settings.city || 'San Salvador, El Salvador';
 
   let textX = left;
   if (logoPath) {
     try {
-      doc.image(logoPath, left, topY + 2, { fit: [64, 46], align: 'center', valign: 'center' });
+      doc.image(logoPath, left, topY + 2, { fit: [64, 52], align: 'center', valign: 'center' });
       textX = left + 76;
     } catch {
       textX = left;
@@ -79,45 +82,60 @@ function drawDocumentHeader(
 
   const badgeWidth = 118;
   const badgeX = left + contentWidth - badgeWidth;
+  const headerTextW = badgeX - textX - 12;
 
   doc
     .font('Helvetica-Bold')
-    .fontSize(14.5)
+    .fontSize(13.5)
     .fillColor(DOC_STYLE.ink)
-    .text(businessName, textX, topY + 8, { width: badgeX - textX - 12 });
+    .text(businessName, textX, topY + 2, { width: headerTextW });
+
+  doc
+    .font('Helvetica-Oblique')
+    .fontSize(8.4)
+    .fillColor(DOC_STYLE.accent)
+    .text(`"${businessSlogan}"`, textX, doc.y + 1, { width: headerTextW });
 
   doc
     .font('Helvetica')
-    .fontSize(9.2)
+    .fontSize(8.2)
     .fillColor(DOC_STYLE.muted)
-    .text(`${schoolName}  •  ${city}`, textX, doc.y + 2, {
-      width: badgeX - textX - 12,
+    .text(`Tel: ${businessPhone}  •  Propietaria: ${businessOwner}`, textX, doc.y + 1.5, {
+      width: headerTextW,
+    });
+
+  doc
+    .font('Helvetica')
+    .fontSize(8.2)
+    .fillColor(DOC_STYLE.muted)
+    .text(`${schoolName}  •  ${city}`, textX, doc.y + 1, {
+      width: headerTextW,
     });
 
   // Sober account box (white fill, crisp 1pt gray border)
   doc
-    .roundedRect(badgeX, topY + 4, badgeWidth, 42, 4)
+    .roundedRect(badgeX, topY + 4, badgeWidth, 44, 4)
     .fillAndStroke('#FFFFFF', DOC_STYLE.border);
 
   doc
     .font('Helvetica-Bold')
     .fontSize(7.2)
     .fillColor(DOC_STYLE.muted)
-    .text(badgeLabel.toUpperCase(), badgeX, topY + 11, {
+    .text(badgeLabel.toUpperCase(), badgeX, topY + 12, {
       width: badgeWidth,
       align: 'center',
     });
 
   doc
     .font('Helvetica-Bold')
-    .fontSize(12.5)
+    .fontSize(12.2)
     .fillColor(DOC_STYLE.ink)
-    .text(badgeValue, badgeX, topY + 22, {
+    .text(badgeValue, badgeX, topY + 24, {
       width: badgeWidth,
       align: 'center',
     });
 
-  const dividerY = topY + 56;
+  const dividerY = Math.max(topY + 60, doc.y + 8);
   doc
     .moveTo(left, dividerY)
     .lineTo(left + contentWidth, dividerY)
@@ -125,117 +143,205 @@ function drawDocumentHeader(
     .strokeColor(DOC_STYLE.accent)
     .stroke();
 
-  return dividerY + 14;
+  return dividerY + 12;
+}
+
+function formatCheckOption(selected: boolean, label: string): string {
+  return `${label} [${selected ? 'X' : ' '}]`;
 }
 
 /**
- * Generates an executive, clean Franco's credit contract PDF aligned 1:1 with browser printing.
+ * Generates an executive, clean Franco's credit registration & authorization PDF.
+ * When `family` is null, generates a blank printable sheet to fill by hand and sign on the spot.
  */
 export async function generateFamilyContractPdf(
-  family: FamilyBalanceRow,
+  family: FamilyBalanceRow | null,
   students: Student[],
   settings: Record<string, string>
 ): Promise<Buffer> {
+  const isBlank = family === null;
+  const accountCode = family?.account_code || 'NUEVA';
   const doc = new PDFDocument({
     size: 'LETTER',
-    margins: { top: 38, bottom: 40, left: 44, right: 44 },
+    margins: { top: 34, bottom: 36, left: 44, right: 44 },
     info: {
-      Title: `Contrato ${family.account_code} - ${family.guardian_name}`,
-      Author: settings.business_name || "Franco's Cafetería y Catering",
+      Title: isBlank
+        ? 'Formato Registro de Crédito Escolar (En Blanco)'
+        : `Contrato ${accountCode} - ${family.guardian_name}`,
+      Author: settings.business_name || "Franco's Cafetería and Catering",
     },
   });
 
   const left = 44;
   const contentWidth = doc.page.width - left * 2;
-  let y = drawDocumentHeader(doc, settings, 'CUENTA', family.account_code);
+  let y = drawDocumentHeader(doc, settings, 'CUENTA', accountCode);
 
-  // Clean document title + subtle underline
   doc
     .font('Helvetica-Bold')
     .fontSize(10.5)
     .fillColor(DOC_STYLE.ink)
-    .text('FICHA DE REGISTRO Y AUTORIZACIÓN DE CRÉDITO ESCOLAR', left, y, {
+    .text('REGISTRO DE PADRE / MADRE RESPONSABLE DEL CRÉDITO', left, y, {
       width: contentWidth,
       align: 'center',
     });
 
-  y = doc.y + 8;
+  const cityShort = (settings.city || 'San Salvador').split(',')[0].trim();
+  const currentYear = new Date().getFullYear();
+  doc
+    .font('Helvetica')
+    .fontSize(8.5)
+    .fillColor(DOC_STYLE.muted)
+    .text(`${cityShort}, _____ de ______________ del ${currentYear}`, left, doc.y + 3, {
+      width: contentWidth,
+      align: 'right',
+    });
+
+  y = doc.y + 6;
   doc
     .moveTo(left, y)
     .lineTo(left + contentWidth, y)
     .lineWidth(0.75)
     .strokeColor(DOC_STYLE.lineLight)
     .stroke();
-  y += 14;
+  y += 10;
 
-  // Family metadata box (clean white card, fine border)
-  const infoBoxHeight = 94;
+  // Section 1: Datos del Padre / Madre Responsable
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(8.8)
+    .fillColor(DOC_STYLE.ink)
+    .text('DATOS DEL PADRE / MADRE RESPONSABLE', left, y);
+  y = doc.y + 5;
+
+  const infoBoxHeight = 112;
   doc.roundedRect(left, y, contentWidth, infoBoxHeight, 4).fillAndStroke('#FFFFFF', DOC_STYLE.border);
 
   const colW = contentWidth / 2 - 20;
-  const c1 = left + 14;
+  const c1 = left + 12;
   const c2 = left + contentWidth / 2 + 8;
-  const rows: Array<[string, string, string, string]> = [
-    ['Responsable:', family.guardian_name, 'Parentesco:', family.relationship],
-    ['DUI:', family.dui || '________________________', 'WhatsApp:', family.whatsapp],
+
+  const relNorm = (family?.relationship || '').toLowerCase();
+  const relDisplay = isBlank
+    ? 'Padre [ ]  Madre [ ]  Abuelo/a [ ]  Tío/a [ ]  Otro: _________'
+    : family.relationship || 'Padre/Madre';
+
+  const guardianRows: Array<[string, string, string, string]> = [
     [
-      'Tipo de Cuenta:',
-      family.account_type === 'FAMILY' ? 'Grupo Familiar' : 'Individual',
-      'Pago Preferido:',
-      PAYMENT_PREF_ES[family.payment_method_pref] || family.payment_method_pref,
+      'Nombre completo:',
+      family?.guardian_name || '___________________________________',
+      'DUI No.:',
+      family?.dui || '____________________',
     ],
     [
-      'Límite Semanal:',
-      family.weekly_limit_cents > 0 ? formatCents(family.weekly_limit_cents) : 'Sin límite definido',
-      'Estado del Contrato:',
-      family.contract_signed ? 'Firmado' : 'Pendiente de firma',
+      'Teléfono / WhatsApp:',
+      family?.whatsapp || '____________________',
+      'Otro teléfono:',
+      family?.secondary_phone || '____________________',
+    ],
+    [
+      'Correo electrónico:',
+      family?.email || '___________________________________',
+      'Tipo de Cuenta:',
+      family
+        ? family.account_type === 'FAMILY'
+          ? 'Grupo Familiar'
+          : 'Individual'
+        : 'Familiar [ ]  Individual [ ]',
     ],
   ];
 
-  rows.forEach(([l1, v1, l2, v2], idx) => {
-    const ry = y + 12 + idx * 20;
-    doc.font('Helvetica-Bold').fontSize(8.8).fillColor(DOC_STYLE.muted).text(l1, c1, ry, { continued: true });
+  guardianRows.forEach(([l1, v1, l2, v2], idx) => {
+    const ry = y + 10 + idx * 19;
+    doc.font('Helvetica-Bold').fontSize(8.2).fillColor(DOC_STYLE.muted).text(l1, c1, ry, { continued: true });
     doc.font('Helvetica').fillColor(DOC_STYLE.ink).text(` ${v1}`, { width: colW });
     doc.font('Helvetica-Bold').fillColor(DOC_STYLE.muted).text(l2, c2, ry, { continued: true });
     doc.font('Helvetica').fillColor(DOC_STYLE.ink).text(` ${v2}`, { width: colW });
   });
 
-  y += infoBoxHeight + 18;
-
-  // Authorized Students Table
+  const addrY = y + 67;
+  doc.font('Helvetica-Bold').fontSize(8.2).fillColor(DOC_STYLE.muted).text('Dirección:', c1, addrY, {
+    continued: true,
+  });
   doc
-    .font('Helvetica-Bold')
-    .fontSize(9.5)
+    .font('Helvetica')
     .fillColor(DOC_STYLE.ink)
-    .text('ALUMNOS / TITULARES AUTORIZADOS', left, y);
-  y += 15;
+    .text(
+      ` ${family?.address || '__________________________________________________________________________________'}`,
+      { width: contentWidth - 24 }
+    );
 
+  const relY = y + 87;
+  doc.font('Helvetica-Bold').fontSize(8.2).fillColor(DOC_STYLE.muted).text('Parentesco:', c1, relY, {
+    continued: true,
+  });
+  doc
+    .font('Helvetica')
+    .fillColor(DOC_STYLE.ink)
+    .text(
+      isBlank
+        ? ` ${relDisplay}`
+        : ` ${relDisplay}   (${formatCheckOption(relNorm.includes('padre') && !relNorm.includes('madre'), 'Padre')}  ${formatCheckOption(relNorm.includes('madre'), 'Madre')}  ${formatCheckOption(relNorm.includes('abuel'), 'Abuelo/a')}  ${formatCheckOption(relNorm.includes('tio') || relNorm.includes('tío'), 'Tío/a')})`,
+      { width: contentWidth - 24 }
+    );
+
+  y += infoBoxHeight + 12;
+
+  // Section 2: Datos del Niño / Niña - Cliente
   const activeStudents = students.filter((s) => s.active === 1);
   const displayStudents = activeStudents.length > 0 ? activeStudents : students;
+  const hasSiblings = displayStudents.length > 1;
+  const schoolName = settings.school_name || 'Colegio García Flamenco';
 
-  const cols = [26, 175, 110, 105, contentWidth - 416];
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(8.8)
+    .fillColor(DOC_STYLE.ink)
+    .text('DATOS DEL NIÑO / NIÑA - CLIENTE Y HERMANOS VINCULADOS', left, y);
+  doc
+    .font('Helvetica')
+    .fontSize(8.1)
+    .fillColor(DOC_STYLE.muted)
+    .text(
+      `Colegio: ${schoolName}   •   ¿Tiene hermanos con crédito en Franco's?  ${
+        isBlank
+          ? 'Sí [ ]   No [ ]'
+          : `${formatCheckOption(hasSiblings, 'Sí')}   ${formatCheckOption(!hasSiblings, 'No')}`
+      }`,
+      left,
+      doc.y + 2
+    );
+  y = doc.y + 6;
+
+  const cols = [24, 178, 108, 96, contentWidth - 406];
   const drawTableHeader = (headerY: number) => {
-    doc.rect(left, headerY, contentWidth, 22).fillAndStroke(DOC_STYLE.surfaceSoft, DOC_STYLE.border);
-    const titles = ['#', 'Nombre completo', 'Grado / Sección', 'Nivel', 'Alergias / Notas'];
+    doc.rect(left, headerY, contentWidth, 20).fillAndStroke(DOC_STYLE.surfaceSoft, DOC_STYLE.border);
+    const titles = ['#', 'Nombre completo del niño/a', 'Grado / Sección', 'Nivel', 'Alergias / Notas'];
     let x = left;
-    doc.font('Helvetica-Bold').fontSize(8.5).fillColor(DOC_STYLE.ink);
+    doc.font('Helvetica-Bold').fontSize(8).fillColor(DOC_STYLE.ink);
     titles.forEach((title, i) => {
-      doc.text(title, x + 6, headerY + 6.5, { width: cols[i] - 10 });
+      doc.text(title, x + 5, headerY + 6, { width: cols[i] - 8 });
       x += cols[i];
     });
-    return headerY + 22;
+    return headerY + 20;
   };
 
   y = drawTableHeader(y);
 
-  if (displayStudents.length === 0) {
-    doc.rect(left, y, contentWidth, 24).fillAndStroke('#FFFFFF', DOC_STYLE.lineLight);
+  if (isBlank) {
+    for (let i = 0; i < 3; i++) {
+      const rowH = 22;
+      doc.rect(left, y, contentWidth, rowH).fillAndStroke(i % 2 === 1 ? DOC_STYLE.rowAlt : '#FFFFFF', DOC_STYLE.lineLight);
+      doc.font('Helvetica').fontSize(8.2).fillColor(DOC_STYLE.muted).text(String(i + 1), left + 6, y + 7, { width: cols[0] - 8 });
+      y += rowH;
+    }
+  } else if (displayStudents.length === 0) {
+    doc.rect(left, y, contentWidth, 22).fillAndStroke('#FFFFFF', DOC_STYLE.lineLight);
     doc
       .font('Helvetica')
-      .fontSize(8.5)
+      .fontSize(8.2)
       .fillColor(DOC_STYLE.muted)
-      .text('Sin alumnos registrados', left + 8, y + 7, { width: contentWidth - 16, align: 'center' });
-    y += 24;
+      .text('Sin alumnos registrados', left + 8, y + 6, { width: contentWidth - 16, align: 'center' });
+    y += 22;
   } else {
     displayStudents.forEach((stu, index) => {
       const gradeSection =
@@ -244,14 +350,14 @@ export async function generateFamilyContractPdf(
           : `${stu.grade}${stu.section ? ` ${stu.section}` : ''}`;
       const allergies = stu.allergies_notes || 'Ninguna';
       const rowHeight = Math.max(
-        22,
-        doc.heightOfString(stu.full_name, { width: cols[1] - 12 }) + 10,
-        doc.heightOfString(allergies, { width: cols[4] - 12 }) + 10
+        20,
+        doc.heightOfString(stu.full_name, { width: cols[1] - 10 }) + 8,
+        doc.heightOfString(allergies, { width: cols[4] - 10 }) + 8
       );
 
       if (y + rowHeight > 690) {
         doc.addPage();
-        y = drawDocumentHeader(doc, settings, 'CUENTA', family.account_code);
+        y = drawDocumentHeader(doc, settings, 'CUENTA', accountCode);
         y = drawTableHeader(y);
       }
 
@@ -267,9 +373,9 @@ export async function generateFamilyContractPdf(
         allergies,
       ];
       let x = left;
-      doc.font('Helvetica').fontSize(8.5).fillColor(DOC_STYLE.ink);
+      doc.font('Helvetica').fontSize(8.2).fillColor(DOC_STYLE.ink);
       cells.forEach((val, i) => {
-        doc.text(val, x + 6, y + 6, { width: cols[i] - 10 });
+        doc.text(val, x + 5, y + 5, { width: cols[i] - 8 });
         x += cols[i];
       });
 
@@ -277,46 +383,128 @@ export async function generateFamilyContractPdf(
     });
   }
 
-  y += 18;
-  if (y > 560) {
+  y += 10;
+  if (y > 520) {
     doc.addPage();
-    y = drawDocumentHeader(doc, settings, 'CUENTA', family.account_code);
+    y = drawDocumentHeader(doc, settings, 'CUENTA', accountCode);
   }
 
-  // Terms Box (clean left accent bar, neutral subtle background)
+  // Section 3: Datos del Crédito
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(8.8)
+    .fillColor(DOC_STYLE.ink)
+    .text('DATOS DEL CRÉDITO', left, y);
+  y = doc.y + 5;
+
+  const creditBoxH = 68;
+  doc.roundedRect(left, y, contentWidth, creditBoxH, 4).fillAndStroke('#FFFFFF', DOC_STYLE.border);
+
+  const payDayNorm = (family?.payment_day || '').toLowerCase();
+  const payDayStr = isBlank
+    ? 'Sábado [ ]   Lunes [ ]   Otro: ___________'
+    : `${family.payment_day || 'Sábado'}  (${formatCheckOption(payDayNorm.includes('sab') || payDayNorm.includes('sáb'), 'Sábado')}  ${formatCheckOption(payDayNorm.includes('lun'), 'Lunes')})`;
+
+  const payPrefStr = isBlank
+    ? 'Efectivo [ ]   Transferencia [ ]   Otro: ________'
+    : PAYMENT_PREF_ES[family.payment_method_pref] || family.payment_method_pref;
+
+  const creditRows: Array<[string, string, string, string]> = [
+    [
+      'Fecha inicio crédito:',
+      family?.credit_start_date || '____ / ____ / 202__',
+      'Límite semanal sugerido:',
+      family
+        ? family.weekly_limit_cents > 0
+          ? formatCents(family.weekly_limit_cents)
+          : 'Sin límite definido'
+        : '$ ____________',
+    ],
+    ['Día de pago:', payDayStr, 'Forma de pago:', payPrefStr],
+    [
+      'Saldo anterior al registrarse:',
+      family ? formatCents(family.initial_balance_cents) : '$ ____________',
+      'Estado del contrato:',
+      family ? (family.contract_signed ? 'Firmado' : 'Pendiente de firma') : 'Pendiente de firma',
+    ],
+  ];
+
+  creditRows.forEach(([l1, v1, l2, v2], idx) => {
+    const ry = y + 9 + idx * 19;
+    doc.font('Helvetica-Bold').fontSize(8.1).fillColor(DOC_STYLE.muted).text(l1, c1, ry, { continued: true });
+    doc.font('Helvetica').fillColor(DOC_STYLE.ink).text(` ${v1}`, { width: colW });
+    doc.font('Helvetica-Bold').fillColor(DOC_STYLE.muted).text(l2, c2, ry, { continued: true });
+    doc.font('Helvetica').fillColor(DOC_STYLE.ink).text(` ${v2}`, { width: colW });
+  });
+
+  y += creditBoxH + 12;
+
+  // Section 4: 7 Condiciones del Crédito
   const weeks = settings.suspension_weeks_threshold || '2';
   const cutoff = settings.parvularia_cutoff_time || '07:30';
   const bullets = [
-    '• El corte semanal de consumos comprende de lunes a sábado.',
-    '• El estado de cuenta consolidado (detallado por hijo, producto, fecha y hora) se envía cada sábado vía WhatsApp al número registrado.',
-    '• Fórmula semanal aplicada: Total a pagar = Saldo anterior + Consumo de la semana - Abonos.',
-    `• Tras ${weeks} semanas consecutivas sin abono, el crédito familiar podrá suspenderse temporalmente hasta ponerse al día.`,
-    `• Los pedidos anticipados de Parvularia y 1° Ciclo deben realizarse antes de las ${cutoff} a.m.`,
+    '1. El crédito es semanal, de Lunes a Sábado.',
+    '2. El reporte se envía el día Sábado por WhatsApp con el detalle por día y por hijo.',
+    '3. Si no se cancela el total, el saldo pendiente pasa automáticamente a la siguiente semana como Saldo Anterior.',
+    '4. El Total a Pagar es: Semana + Saldo Anterior - Abono.',
+    '5. El Padre / Madre Responsable es la única persona autorizada para autorizar, reclamar o cancelar el crédito.',
+    `6. Cafetería Franco's puede suspender el crédito si hay ${weeks} semanas sin abono.`,
+    `7. El horario de recepción de pedido para primera infancia y 1° ciclo es hasta las ${cutoff} a.m., para evitar retraso en el servicio. Después de esa hora ya no se podrá enviar el refrigerio hasta el siguiente receso.`,
   ];
 
-  const termsHeight = 124;
+  doc.font('Helvetica').fontSize(8);
+  let calcTermsH = 26;
+  for (const b of bullets) {
+    calcTermsH += doc.heightOfString(b, { width: contentWidth - 26 }) + 3;
+  }
+  const termsHeight = Math.max(118, calcTermsH + 6);
+
+  if (y + termsHeight + 100 > 750) {
+    doc.addPage();
+    y = drawDocumentHeader(doc, settings, 'CUENTA', accountCode);
+  }
+
   doc.roundedRect(left, y, contentWidth, termsHeight, 4).fillAndStroke(DOC_STYLE.rowAlt, DOC_STYLE.lineLight);
   doc.rect(left, y, 3, termsHeight).fill(DOC_STYLE.accent);
   doc
     .font('Helvetica-Bold')
-    .fontSize(9.2)
+    .fontSize(8.8)
     .fillColor(DOC_STYLE.ink)
-    .text('CONDICIONES DEL SERVICIO DE CRÉDITO ESCOLAR', left + 12, y + 10);
+    .text('CONDICIONES DEL CRÉDITO', left + 12, y + 8);
 
-  let termY = y + 26;
-  doc.font('Helvetica').fontSize(8.6).fillColor('#27272A');
+  let termY = y + 22;
+  doc.font('Helvetica').fontSize(8).fillColor('#27272A');
   for (const b of bullets) {
     doc.text(b, left + 14, termY, { width: contentWidth - 26 });
-    termY = doc.y + 4;
+    termY = doc.y + 3;
   }
 
-  y += termsHeight + 52;
-  if (y > 700) {
+  y += termsHeight + 12;
+
+  // Section 5: Autorización + Signatures
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(8.6)
+    .fillColor(DOC_STYLE.ink)
+    .text('AUTORIZACIÓN', left, y);
+  const authName = family?.guardian_name || '________________________________________';
+  doc
+    .font('Helvetica')
+    .fontSize(8.3)
+    .fillColor(DOC_STYLE.ink)
+    .text(
+      `Yo, ${authName}, en mi calidad de Padre / Madre Responsable, autorizo que mi hijo/a consuma en ${settings.business_name || "Cafetería Franco's"} y me comprometo a cancelar el total cada semana.`,
+      left,
+      doc.y + 3,
+      { width: contentWidth }
+    );
+
+  y = doc.y + 34;
+  if (y > 720) {
     doc.addPage();
-    y = 100;
+    y = 90;
   }
 
-  // Signatures
   const sigW = (contentWidth - 48) / 2;
   const sigLeftX = left;
   const sigRightX = left + sigW + 48;
@@ -324,19 +512,19 @@ export async function generateFamilyContractPdf(
   doc.moveTo(sigLeftX, y).lineTo(sigLeftX + sigW, y).lineWidth(0.9).strokeColor(DOC_STYLE.ink).stroke();
   doc.moveTo(sigRightX, y).lineTo(sigRightX + sigW, y).lineWidth(0.9).strokeColor(DOC_STYLE.ink).stroke();
 
-  doc.font('Helvetica-Bold').fontSize(9).fillColor(DOC_STYLE.ink);
-  doc.text('Firma del Padre / Responsable', sigLeftX, y + 6, { width: sigW, align: 'center' });
-  doc.text(`Recibido por ${settings.business_name || "Franco's Cafetería"}`, sigRightX, y + 6, {
+  doc.font('Helvetica-Bold').fontSize(8.5).fillColor(DOC_STYLE.ink);
+  doc.text('Firma del Padre / Madre Responsable', sigLeftX, y + 5, { width: sigW, align: 'center' });
+  doc.text(`Recibido por ${settings.business_name || "Franco's Cafetería"}`, sigRightX, y + 5, {
     width: sigW,
     align: 'center',
   });
 
-  doc.font('Helvetica').fontSize(8.3).fillColor(DOC_STYLE.muted);
-  doc.text(`DUI: ${family.dui || '_____________________'}`, sigLeftX, y + 20, {
+  doc.font('Helvetica').fontSize(8).fillColor(DOC_STYLE.muted);
+  doc.text(`DUI: ${family?.dui || '_____________________'}`, sigLeftX, y + 18, {
     width: sigW,
     align: 'center',
   });
-  doc.text('Fecha: ____ / ____ / ________', sigRightX, y + 20, {
+  doc.text('Fecha: ____ / ____ / ________', sigRightX, y + 18, {
     width: sigW,
     align: 'center',
   });
@@ -392,13 +580,13 @@ export async function generateWeeklyStatementPdf(
 
   y += 38;
 
-  // Unified 4-column Summary Strip (clean white, fine vertical rules)
-  const summaryH = 50;
-  const colW = contentWidth / 4;
+  // Unified 5-column Summary Strip (includes intermediate TOTAL = Semana + Saldo Anterior)
+  const summaryH = 52;
+  const colW = contentWidth / 5;
   const hasPrepaid = statement.available_credit_cents > 0;
 
   doc.roundedRect(left, y, contentWidth, summaryH, 4).fillAndStroke('#FFFFFF', DOC_STYLE.border);
-  for (let i = 1; i < 4; i++) {
+  for (let i = 1; i < 5; i++) {
     const vx = left + colW * i;
     doc
       .moveTo(vx, y + 8)
@@ -420,13 +608,18 @@ export async function generateWeeklyStatementPdf(
       valColor: DOC_STYLE.ink,
     },
     {
-      label: 'ABONOS SEMANA',
+      label: 'TOTAL (SEM.+ANT.)',
+      value: formatCents(statement.subtotal_with_previous_cents),
+      valColor: DOC_STYLE.ink,
+    },
+    {
+      label: 'ABONO / DISP.',
       value: formatCents(statement.week_payments_cents),
       valColor: DOC_STYLE.accent,
     },
     hasPrepaid
       ? {
-          label: 'SALDO A FAVOR',
+          label: 'NUEVO SALDO DISP.',
           value: formatCents(statement.available_credit_cents),
           valColor: DOC_STYLE.accent,
         }
@@ -441,17 +634,81 @@ export async function generateWeeklyStatementPdf(
     const mx = left + i * colW;
     doc
       .font('Helvetica-Bold')
-      .fontSize(7.2)
+      .fontSize(6.8)
       .fillColor(DOC_STYLE.muted)
-      .text(m.label, mx + 6, y + 10, { width: colW - 12, align: 'center' });
+      .text(m.label, mx + 4, y + 10, { width: colW - 8, align: 'center' });
     doc
       .font('Helvetica-Bold')
-      .fontSize(13)
+      .fontSize(11.8)
       .fillColor(m.valColor)
-      .text(m.value, mx + 6, y + 23, { width: colW - 12, align: 'center' });
+      .text(m.value, mx + 4, y + 24, { width: colW - 8, align: 'center' });
   });
 
-  y += summaryH + 20;
+  y += summaryH + 16;
+
+  // Consolidated Daily Totals ("TOTAL POR DIA" matching Excel layout)
+  if (statement.daily_breakdown.length > 0) {
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(9.5)
+      .fillColor(DOC_STYLE.ink)
+      .text('RESUMEN DIARIO CONSOLIDADO (TOTAL POR DÍA)', left, y);
+    y += 14;
+
+    const dColDate = 84;
+    const dColTotal = 84;
+    const dColDetail = contentWidth - dColDate - dColTotal;
+
+    doc.rect(left, y, contentWidth, 20).fillAndStroke(DOC_STYLE.surfaceSoft, DOC_STYLE.border);
+    doc.font('Helvetica-Bold').fontSize(8).fillColor(DOC_STYLE.ink);
+    doc.text('Fecha', left + 8, y + 6, { width: dColDate - 10 });
+    doc.text('Detalle por hijo en el día', left + dColDate + 4, y + 6, { width: dColDetail - 10 });
+    doc.text('TOTAL POR DÍA', left + dColDate + dColDetail, y + 6, { width: dColTotal - 8, align: 'right' });
+    y += 20;
+
+    for (let di = 0; di < statement.daily_breakdown.length; di++) {
+      const day = statement.daily_breakdown[di];
+      const daySummary = day.students
+        .map((st) => `${st.student_name}: ${formatCents(st.subtotal_cents)}`)
+        .join('   •   ');
+      const dTextH = doc.font('Helvetica').fontSize(8.3).heightOfString(daySummary, {
+        width: dColDetail - 12,
+      });
+      const dRowH = Math.max(20, dTextH + 9);
+
+      if (y + dRowH > 720) {
+        doc.addPage();
+        y = drawDocumentHeader(doc, settings, 'CUENTA FAMILIAR', statement.family.account_code);
+      }
+
+      doc
+        .rect(left, y, contentWidth, dRowH)
+        .fillAndStroke(di % 2 === 1 ? DOC_STYLE.rowAlt : '#FFFFFF', DOC_STYLE.lineLight);
+
+      doc.font('Helvetica-Bold').fontSize(8.3).fillColor(DOC_STYLE.ink).text(day.date, left + 8, y + 6, {
+        width: dColDate - 10,
+      });
+      doc.font('Helvetica').fontSize(8.3).fillColor(DOC_STYLE.muted).text(daySummary, left + dColDate + 4, y + 6, {
+        width: dColDetail - 12,
+      });
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(8.6)
+        .fillColor(DOC_STYLE.ink)
+        .text(formatCents(day.total_cents), left + dColDate + dColDetail, y + 6, {
+          width: dColTotal - 8,
+          align: 'right',
+        });
+
+      y += dRowH;
+    }
+
+    y += 16;
+    if (y > 670) {
+      doc.addPage();
+      y = drawDocumentHeader(doc, settings, 'CUENTA FAMILIAR', statement.family.account_code);
+    }
+  }
 
   // Student-by-student consumption breakdown
   doc
@@ -605,10 +862,10 @@ export async function generateWeeklyStatementPdf(
   doc.roundedRect(left, y, contentWidth, 44, 4).fillAndStroke(DOC_STYLE.rowAlt, DOC_STYLE.lineLight);
   doc
     .font('Helvetica-Bold')
-    .fontSize(8.5)
+    .fontSize(8.2)
     .fillColor(DOC_STYLE.ink)
     .text(
-      `Resumen: Saldo anterior (${formatCents(statement.previous_balance_cents)}) + Consumo (${formatCents(statement.week_consumption_cents)}) - Abonos (${formatCents(statement.week_payments_cents)})`,
+      `Resumen: Semana (${formatCents(statement.week_consumption_cents)}) + Saldo ant. (${formatCents(statement.previous_balance_cents)}) = Total (${formatCents(statement.subtotal_with_previous_cents)}) - Abono (${formatCents(statement.week_payments_cents)})`,
       left + 12,
       y + 9,
       { width: contentWidth - 24 }

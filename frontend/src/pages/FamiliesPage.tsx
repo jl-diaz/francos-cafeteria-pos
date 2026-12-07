@@ -32,8 +32,13 @@ import {
   formatCents,
   formatDuiInput,
   formatPhoneInput,
+  getTodayLocalISO,
 } from '../utils/format';
-import { downloadPdfFromEndpoint, printFamilyContract } from '../utils/print';
+import {
+  downloadPdfFromEndpoint,
+  printBlankFamilyContract,
+  printFamilyContract,
+} from '../utils/print';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { ImportModal } from '../components/ImportModal';
 import { Modal } from '../components/Modal';
@@ -77,10 +82,15 @@ export function FamiliesPage({
   const [guardianName, setGuardianName] = useState('');
   const [dui, setDui] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
+  const [secondaryPhone, setSecondaryPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [address, setAddress] = useState('');
   const [relationship, setRelationship] = useState('Madre');
   const [accountType, setAccountType] = useState<AccountType>('FAMILY');
   const [weeklyLimit, setWeeklyLimit] = useState('25.00');
   const [paymentPref, setPaymentPref] = useState<PaymentMethodPref>('EFECTIVO');
+  const [paymentDay, setPaymentDay] = useState('Sábado');
+  const [creditStartDate, setCreditStartDate] = useState(() => getTodayLocalISO());
   const [initialBalance, setInitialBalance] = useState('0.00');
   const [contractSigned, setContractSigned] = useState(false);
   const [draftStudents, setDraftStudents] = useState<DraftStudent[]>([
@@ -98,10 +108,15 @@ export function FamiliesPage({
   const [editFamName, setEditFamName] = useState('');
   const [editFamDui, setEditFamDui] = useState('');
   const [editFamWhatsapp, setEditFamWhatsapp] = useState('');
+  const [editFamSecondaryPhone, setEditFamSecondaryPhone] = useState('');
+  const [editFamEmail, setEditFamEmail] = useState('');
+  const [editFamAddress, setEditFamAddress] = useState('');
   const [editFamRelationship, setEditFamRelationship] = useState('');
   const [editFamType, setEditFamType] = useState<AccountType>('FAMILY');
   const [editFamLimit, setEditFamLimit] = useState('0.00');
   const [editFamPref, setEditFamPref] = useState<PaymentMethodPref>('EFECTIVO');
+  const [editFamPaymentDay, setEditFamPaymentDay] = useState('Sábado');
+  const [editFamCreditStartDate, setEditFamCreditStartDate] = useState('');
   const [editFamInitialBalance, setEditFamInitialBalance] = useState('0.00');
   const [editFamContractSigned, setEditFamContractSigned] = useState(false);
   const [editFamStatus, setEditFamStatus] = useState<FamilyStatus>('ACTIVE');
@@ -183,14 +198,34 @@ export function FamiliesPage({
     setEditFamName(fam.guardian_name);
     setEditFamDui(fam.dui || '');
     setEditFamWhatsapp(fam.whatsapp);
+    setEditFamSecondaryPhone(fam.secondary_phone || '');
+    setEditFamEmail(fam.email || '');
+    setEditFamAddress(fam.address || '');
     setEditFamRelationship(fam.relationship);
     setEditFamType(fam.account_type);
     setEditFamLimit((fam.weekly_limit_cents / 100).toFixed(2));
     setEditFamPref(fam.payment_method_pref);
+    setEditFamPaymentDay(fam.payment_day || 'Sábado');
+    setEditFamCreditStartDate(fam.credit_start_date || getTodayLocalISO());
     setEditFamInitialBalance((fam.initial_balance_cents / 100).toFixed(2));
     setEditFamContractSigned(fam.contract_signed === 1);
     setEditFamStatus(fam.status);
     setEditFamNotes(fam.notes || '');
+  }
+
+  async function handleDownloadBlankContractPdf() {
+    setDownloadingContract(true);
+    try {
+      await downloadPdfFromEndpoint(
+        api.getBlankContractPdfUrl(),
+        'Formato-Registro-Credito-En-Blanco.pdf'
+      );
+      onNotify('success', 'Formato de registro en blanco (PDF) descargado.');
+    } catch (err) {
+      handleApiError(err, 'No se pudo descargar el formato en blanco.');
+    } finally {
+      setDownloadingContract(false);
+    }
   }
 
   async function handleDownloadContractPdf(fam: FamilyBalanceRow) {
@@ -258,10 +293,15 @@ export function FamiliesPage({
         guardian_name: guardianName,
         dui: trimmedDui || null,
         whatsapp,
+        secondary_phone: secondaryPhone.trim(),
+        email: email.trim(),
+        address: address.trim(),
         relationship,
         account_type: accountType,
         weekly_limit_cents: dollarsToCents(weeklyLimit),
         payment_method_pref: paymentPref,
+        payment_day: paymentDay.trim() || 'Sábado',
+        credit_start_date: creditStartDate || getTodayLocalISO(),
         initial_balance_cents: dollarsToCents(initialBalance),
         contract_signed: contractSigned,
         students: normalizedStudents,
@@ -272,10 +312,15 @@ export function FamiliesPage({
       setGuardianName('');
       setDui('');
       setWhatsapp('');
+      setSecondaryPhone('');
+      setEmail('');
+      setAddress('');
       setRelationship('Madre');
       setAccountType('FAMILY');
       setWeeklyLimit('25.00');
       setPaymentPref('EFECTIVO');
+      setPaymentDay('Sábado');
+      setCreditStartDate(getTodayLocalISO());
       setInitialBalance('0.00');
       setContractSigned(false);
       setDraftStudents([
@@ -317,10 +362,15 @@ export function FamiliesPage({
         guardian_name: editFamName,
         ...(isMaskedDui ? {} : { dui: trimmedDui || null }),
         whatsapp: editFamWhatsapp,
+        secondary_phone: editFamSecondaryPhone.trim(),
+        email: editFamEmail.trim(),
+        address: editFamAddress.trim(),
         relationship: editFamRelationship,
         account_type: editFamType,
         weekly_limit_cents: Math.max(0, dollarsToCents(editFamLimit)),
         payment_method_pref: editFamPref,
+        payment_day: editFamPaymentDay.trim() || 'Sábado',
+        credit_start_date: editFamCreditStartDate || undefined,
         initial_balance_cents: dollarsToCents(editFamInitialBalance),
         contract_signed: editFamContractSigned,
         status: editFamStatus,
@@ -441,6 +491,23 @@ export function FamiliesPage({
         </div>
 
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => printBlankFamilyContract(settings)}
+            className="min-h-[46px] px-4 rounded-2xl bg-[#FBF7EB] hover:bg-[#F5ECD2] border border-[#DFCFA3] text-[#6E5312] text-sm font-semibold flex items-center gap-2 active:scale-95 transition shadow-sm"
+            title="Imprimir formato en blanco para llenar a mano y firmar al momento"
+          >
+            <Printer className="w-4 h-4 text-[#9A761D]" /> Formato en Blanco
+          </button>
+          <button
+            type="button"
+            disabled={downloadingContract}
+            onClick={handleDownloadBlankContractPdf}
+            className="min-h-[46px] px-3.5 rounded-2xl bg-white hover:bg-stone-100 border border-stone-200 text-stone-800 text-sm font-semibold flex items-center gap-2 active:scale-95 transition shadow-sm disabled:opacity-50"
+            title="Descargar PDF en blanco para llenar a mano"
+          >
+            <Download className="w-4 h-4" /> PDF en Blanco
+          </button>
           <button
             type="button"
             onClick={() => setImportOpen(true)}
@@ -660,6 +727,33 @@ export function FamiliesPage({
               />
             </div>
             <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">
+                Otro teléfono
+              </label>
+              <input
+                type="tel"
+                inputMode="tel"
+                maxLength={16}
+                value={secondaryPhone}
+                onChange={(e) => setSecondaryPhone(formatPhoneInput(e.target.value))}
+                placeholder="Opcional (ej. 2222-3333)"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">
+                Correo electrónico
+              </label>
+              <input
+                type="email"
+                maxLength={120}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="correo@ejemplo.com"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm"
+              />
+            </div>
+            <div>
               <label className="block text-xs font-semibold text-stone-700 mb-1">DUI</label>
               <input
                 type="text"
@@ -669,6 +763,19 @@ export function FamiliesPage({
                 onChange={(e) => setDui(formatDuiInput(e.target.value))}
                 placeholder="00000000-0"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm font-mono"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-stone-700 mb-1">
+                Dirección
+              </label>
+              <input
+                type="text"
+                maxLength={250}
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder="Colonia, calle, pasaje, casa..."
+                className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm"
               />
             </div>
             <div>
@@ -737,6 +844,44 @@ export function FamiliesPage({
                 <option value="TRANSFERENCIA">Transferencia Bancaria</option>
                 <option value="PREPAGO">Prepago (Saldo a favor)</option>
               </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">
+                Día de Pago
+              </label>
+              <select
+                value={paymentDay === 'Sábado' || paymentDay === 'Lunes' ? paymentDay : 'Otro'}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setPaymentDay(v === 'Otro' ? '' : v);
+                }}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm bg-white"
+              >
+                <option value="Sábado">Sábado</option>
+                <option value="Lunes">Lunes</option>
+                <option value="Otro">Otro</option>
+              </select>
+              {paymentDay !== 'Sábado' && paymentDay !== 'Lunes' && (
+                <input
+                  type="text"
+                  maxLength={40}
+                  value={paymentDay}
+                  onChange={(e) => setPaymentDay(e.target.value)}
+                  placeholder="Especifica el día de pago..."
+                  className="mt-1.5 w-full px-3.5 py-2 rounded-xl border border-stone-300 text-xs"
+                />
+              )}
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">
+                Fecha de Inicio del Crédito
+              </label>
+              <input
+                type="date"
+                value={creditStartDate}
+                onChange={(e) => setCreditStartDate(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm"
+              />
             </div>
             <div>
               <label className="block text-xs font-semibold text-stone-700 mb-1">
@@ -1037,7 +1182,30 @@ export function FamiliesPage({
               </div>
             </div>
 
-            {/* Family Notes */}
+            {/* Family Metadata & Notes */}
+            <div className="rounded-2xl bg-white border border-stone-200 p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-stone-700">
+              <div>
+                <span className="text-stone-500 font-semibold">Otro teléfono:</span>{' '}
+                {selectedFamily.family.secondary_phone || 'N/D'}
+              </div>
+              <div>
+                <span className="text-stone-500 font-semibold">Correo:</span>{' '}
+                {selectedFamily.family.email || 'N/D'}
+              </div>
+              <div className="sm:col-span-2">
+                <span className="text-stone-500 font-semibold">Dirección:</span>{' '}
+                {selectedFamily.family.address || 'N/D'}
+              </div>
+              <div>
+                <span className="text-stone-500 font-semibold">Día de pago:</span>{' '}
+                {selectedFamily.family.payment_day || 'Sábado'}
+              </div>
+              <div>
+                <span className="text-stone-500 font-semibold">Inicio de crédito:</span>{' '}
+                {selectedFamily.family.credit_start_date || selectedFamily.family.created_at.slice(0, 10)}
+              </div>
+            </div>
+
             {selectedFamily.family.notes && (
               <div className="rounded-2xl bg-[#FBF7EB] border border-[#DFCFA3] px-3.5 py-2.5 text-xs text-[#6E5312]">
                 <strong>Notas de la cuenta:</strong> {selectedFamily.family.notes}
@@ -1253,6 +1421,33 @@ export function FamiliesPage({
                 />
               </div>
               <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  Otro teléfono
+                </label>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  maxLength={16}
+                  value={editFamSecondaryPhone}
+                  onChange={(e) => setEditFamSecondaryPhone(formatPhoneInput(e.target.value))}
+                  placeholder="Opcional"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  Correo electrónico
+                </label>
+                <input
+                  type="email"
+                  maxLength={120}
+                  value={editFamEmail}
+                  onChange={(e) => setEditFamEmail(e.target.value)}
+                  placeholder="correo@ejemplo.com"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm"
+                />
+              </div>
+              <div>
                 <label className="block text-xs font-semibold text-stone-700 mb-1">DUI</label>
                 <input
                   type="text"
@@ -1262,6 +1457,19 @@ export function FamiliesPage({
                   onChange={(e) => setEditFamDui(formatDuiInput(e.target.value))}
                   placeholder="00000000-0"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm font-mono"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  Dirección
+                </label>
+                <input
+                  type="text"
+                  maxLength={250}
+                  value={editFamAddress}
+                  onChange={(e) => setEditFamAddress(e.target.value)}
+                  placeholder="Dirección del responsable..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm"
                 />
               </div>
               <div>
@@ -1346,6 +1554,44 @@ export function FamiliesPage({
                   <option value="TRANSFERENCIA">Transferencia</option>
                   <option value="PREPAGO">Prepago</option>
                 </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  Día de Pago
+                </label>
+                <select
+                  value={editFamPaymentDay === 'Sábado' || editFamPaymentDay === 'Lunes' ? editFamPaymentDay : 'Otro'}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setEditFamPaymentDay(v === 'Otro' ? '' : v);
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm bg-white"
+                >
+                  <option value="Sábado">Sábado</option>
+                  <option value="Lunes">Lunes</option>
+                  <option value="Otro">Otro</option>
+                </select>
+                {editFamPaymentDay !== 'Sábado' && editFamPaymentDay !== 'Lunes' && (
+                  <input
+                    type="text"
+                    maxLength={40}
+                    value={editFamPaymentDay}
+                    onChange={(e) => setEditFamPaymentDay(e.target.value)}
+                    placeholder="Especifica el día..."
+                    className="mt-1.5 w-full px-3.5 py-2 rounded-xl border border-stone-300 text-xs"
+                  />
+                )}
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  Inicio de Crédito
+                </label>
+                <input
+                  type="date"
+                  value={editFamCreditStartDate}
+                  onChange={(e) => setEditFamCreditStartDate(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm"
+                />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-stone-700 mb-1">Notas</label>

@@ -20,7 +20,7 @@ type ImportMode = 'families' | 'products';
 
 const FAMILIES_TEMPLATE_CSV = [
   'codigo_cuenta,responsable,dui,whatsapp,parentesco,tipo_cuenta,limite_semanal,saldo_inicial,contrato_firmado,codigo_alumno,alumno,grado,seccion,nivel,alergias',
-  'FAM-010,Familia Morales,04112233-4,7888-9900,Madre,FAMILY,30.00,0.00,SI,2026-001,Sofía Morales,Kínder 5,A,PARVULARIA,',
+  'FAM-010,Familia Morales,04112233-4,7888-9900,Madre,FAMILY,30.00,0.00,SI,2026-001,Sofía Morales,Parvularia 5,A,PARVULARIA,',
   'FAM-010,Familia Morales,04112233-4,7888-9900,Madre,FAMILY,30.00,0.00,SI,2026-002,Diego Morales,4° Grado,B,CUARTO_A_BACHILLERATO,Sin maní',
   'FAM-011,Carlos Méndez,05112233-1,7111-4455,Padre,INDIVIDUAL,20.00,2.50,NO,2026-003,Camila Méndez,2° Grado,A,PRIMER_CICLO,',
 ].join('\n');

@@ -158,11 +158,36 @@ export function printThermalOrderTicket(
       `
       : '';
 
+  const studentLines: string[] = [];
+  if (order.student_name) {
+    const codePrefix = order.student_code ? `[${escapeHtml(order.student_code)}] ` : '';
+    studentLines.push(
+      `<div class="pay-ref"><strong>Estudiante:</strong> ${codePrefix}${escapeHtml(order.student_name)}</div>`
+    );
+    if (order.student_school_level === 'PERSONAL') {
+      studentLines.push(`<div class="pay-ref"><strong>Nivel:</strong> Docente / Personal</div>`);
+    } else if (order.student_grade) {
+      const sectionLabel = order.student_section
+        ? ` &bull; <strong>Sección:</strong> ${escapeHtml(order.student_section)}`
+        : '';
+      studentLines.push(
+        `<div class="pay-ref"><strong>Grado:</strong> ${escapeHtml(order.student_grade)}${sectionLabel}</div>`
+      );
+    }
+  }
+  if (order.delivery_time) {
+    const lateTag = order.is_late_order === 1 ? ' (Después de corte)' : '';
+    studentLines.push(
+      `<div class="pay-ref"><strong>Hora de entrega:</strong> ${escapeHtml(order.delivery_time)}${escapeHtml(lateTag)}</div>`
+    );
+  }
+
+  const studentSectionHtml =
+    studentLines.length > 0 ? `<div class="divider"></div>${studentLines.join('')}` : '';
+
   const accountRef =
-    order.payment_status !== '/' && (order.account_code || order.student_name)
-      ? `<div class="pay-ref">${escapeHtml(
-          [order.account_code, order.student_name].filter(Boolean).join(' • ')
-        )}</div>`
+    order.payment_status === 'C' && order.account_code
+      ? `<div class="pay-ref"><strong>Cuenta:</strong> ${escapeHtml(order.account_code)}</div>`
       : '';
 
   const html = `
@@ -184,6 +209,8 @@ export function printThermalOrderTicket(
         <span>TOTAL</span>
         <span>${formatCents(order.total_cents)}</span>
       </div>
+
+      ${studentSectionHtml}
 
       <div class="divider"></div>
       <div class="pay-method"><strong>Forma de pago:</strong> ${escapeHtml(paymentLabel)}</div>
@@ -214,17 +241,40 @@ export function printThermalOrderTicket(
   openPrintWindow(`Ticket ${order.order_number}`, html, css);
 }
 
+function checkMark(selected: boolean, label: string): string {
+  return `${escapeHtml(label)} [${selected ? 'X' : '&nbsp;'}]`;
+}
+
 export function printFamilyContract(
-  family: FamilyBalanceRow,
+  family: FamilyBalanceRow | null,
   students: Student[],
   settings: Record<string, string>
 ): void {
-  const businessName = settings.business_name || "Franco's Cafetería y Catering";
+  const isBlank = family === null;
+  const businessName = settings.business_name || "Franco's Cafetería and Catering";
+  const businessSlogan = settings.business_slogan || 'La comida hecha con amor alimenta el corazón';
+  const businessPhone = settings.business_phone || '7942-4666';
+  const businessOwner = settings.business_owner || 'Maribel Hernandez Sosa';
   const schoolName = settings.school_name || 'Colegio García Flamenco';
   const city = settings.city || 'San Salvador, El Salvador';
+  const cityShort = city.split(',')[0].trim();
+  const currentYear = new Date().getFullYear();
+
   const displayStudents = students.length > 0 ? students : [];
-  const studentRows =
-    displayStudents.length === 0
+  const studentRows = isBlank
+    ? [1, 2, 3]
+        .map(
+          (n) => `
+      <tr>
+        <td style="text-align:center;height:22px;">${n}</td>
+        <td></td>
+        <td></td>
+        <td></td>
+        <td></td>
+      </tr>`
+        )
+        .join('')
+    : displayStudents.length === 0
       ? `<tr><td colspan="5" style="text-align:center;color:#52525b;">Sin alumnos registrados</td></tr>`
       : displayStudents
           .map((s, idx) => {
@@ -249,6 +299,23 @@ export function printFamilyContract(
     PREPAGO: 'Prepago (Saldo a favor)',
   };
 
+  const relNorm = (family?.relationship || '').toLowerCase();
+  const relHtml = isBlank
+    ? 'Padre [&nbsp;] &nbsp; Madre [&nbsp;] &nbsp; Abuelo/a [&nbsp;] &nbsp; Tío/a [&nbsp;] &nbsp; Otro: ____________'
+    : `${escapeHtml(family.relationship)} &nbsp; (${checkMark(relNorm.includes('padre') && !relNorm.includes('madre'), 'Padre')} &nbsp; ${checkMark(relNorm.includes('madre'), 'Madre')} &nbsp; ${checkMark(relNorm.includes('abuel'), 'Abuelo/a')} &nbsp; ${checkMark(relNorm.includes('tio') || relNorm.includes('tío'), 'Tío/a')})`;
+
+  const payDayNorm = (family?.payment_day || '').toLowerCase();
+  const payDayHtml = isBlank
+    ? 'Sábado [&nbsp;] &nbsp; Lunes [&nbsp;] &nbsp; Otro: ___________'
+    : `${escapeHtml(family.payment_day || 'Sábado')} &nbsp; (${checkMark(payDayNorm.includes('sab') || payDayNorm.includes('sáb'), 'Sábado')} &nbsp; ${checkMark(payDayNorm.includes('lun'), 'Lunes')})`;
+
+  const hasSiblings = displayStudents.length > 1;
+  const siblingsHtml = isBlank
+    ? 'Sí [&nbsp;] &nbsp; No [&nbsp;]'
+    : `${checkMark(hasSiblings, 'Sí')} &nbsp; ${checkMark(!hasSiblings, 'No')}`;
+
+  const accountCode = family?.account_code || 'NUEVA';
+
   const html = `
     <div class="sheet">
       <div class="header">
@@ -256,34 +323,45 @@ export function printFamilyContract(
           <img src="/francos-logo.png" alt="Franco's Cafeteria" class="logo" />
           <div>
             <h1>${escapeHtml(businessName)}</h1>
+            <p class="slogan">&ldquo;${escapeHtml(businessSlogan)}&rdquo;</p>
+            <p>Tel: ${escapeHtml(businessPhone)} &bull; Propietaria: ${escapeHtml(businessOwner)}</p>
             <p>${escapeHtml(schoolName)} &bull; ${escapeHtml(city)}</p>
           </div>
         </div>
         <div class="code-box">
           <span>CUENTA</span>
-          <strong>${escapeHtml(family.account_code)}</strong>
+          <strong>${escapeHtml(accountCode)}</strong>
         </div>
       </div>
 
-      <h2>FICHA DE REGISTRO Y AUTORIZACIÓN DE CRÉDITO ESCOLAR</h2>
+      <h2>REGISTRO DE PADRE / MADRE RESPONSABLE DEL CRÉDITO</h2>
+      <p class="date-line">${escapeHtml(cityShort)}, _____ de ______________ del ${currentYear}</p>
 
+      <h3>Datos del Padre / Madre Responsable</h3>
       <div class="grid">
-        <div><label>Responsable:</label> <span>${escapeHtml(family.guardian_name)}</span></div>
-        <div><label>Parentesco:</label> <span>${escapeHtml(family.relationship)}</span></div>
-        <div><label>DUI:</label> <span>${escapeHtml(family.dui || '________________________')}</span></div>
-        <div><label>WhatsApp:</label> <span>${escapeHtml(family.whatsapp)}</span></div>
-        <div><label>Tipo de Cuenta:</label> <span>${family.account_type === 'FAMILY' ? 'Grupo Familiar' : 'Individual'}</span></div>
-        <div><label>Pago Preferido:</label> <span>${escapeHtml(paymentLabels[family.payment_method_pref] || family.payment_method_pref)}</span></div>
-        <div><label>Límite Semanal:</label> <span>${family.weekly_limit_cents > 0 ? formatCents(family.weekly_limit_cents) : 'Sin límite definido'}</span></div>
-        <div><label>Estado del Contrato:</label> <span>${family.contract_signed ? 'Firmado' : 'Pendiente de firma'}</span></div>
+        <div><label>Nombre completo:</label> <span>${escapeHtml(family?.guardian_name || '_________________________________')}</span></div>
+        <div><label>DUI No.:</label> <span>${escapeHtml(family?.dui || '______________________')}</span></div>
+        <div><label>Teléfono / WhatsApp:</label> <span>${escapeHtml(family?.whatsapp || '______________________')}</span></div>
+        <div><label>Otro teléfono:</label> <span>${escapeHtml(family?.secondary_phone || '______________________')}</span></div>
+        <div><label>Correo electrónico:</label> <span>${escapeHtml(family?.email || '_________________________________')}</span></div>
+        <div><label>Tipo de Cuenta:</label> <span>${
+          family
+            ? family.account_type === 'FAMILY'
+              ? 'Grupo Familiar'
+              : 'Individual'
+            : 'Familiar [&nbsp;] &nbsp; Individual [&nbsp;]'
+        }</span></div>
+        <div class="full-span"><label>Dirección:</label> <span>${escapeHtml(family?.address || '__________________________________________________________________________________')}</span></div>
+        <div class="full-span"><label>Parentesco:</label> <span>${relHtml}</span></div>
       </div>
 
-      <h3>Alumnos / Titulares Autorizados</h3>
+      <h3>Datos del Niño / Niña - Cliente</h3>
+      <p class="sub-meta">Colegio: <strong>${escapeHtml(schoolName)}</strong> &nbsp;&bull;&nbsp; ¿Tiene hermanos con crédito en Franco's? &nbsp; ${siblingsHtml}</p>
       <table>
         <thead>
           <tr>
-            <th style="width:32px;text-align:center;">#</th>
-            <th>Nombre completo</th>
+            <th style="width:30px;text-align:center;">#</th>
+            <th>Nombre completo del niño/a</th>
             <th>Grado / Sección</th>
             <th>Nivel</th>
             <th>Alergias / Notas</th>
@@ -292,22 +370,55 @@ export function printFamilyContract(
         <tbody>${studentRows}</tbody>
       </table>
 
+      <h3>Datos del Crédito</h3>
+      <div class="grid">
+        <div><label>Fecha inicio crédito:</label> <span>${escapeHtml(family?.credit_start_date || '____ / ____ / 202__')}</span></div>
+        <div><label>Límite semanal sugerido:</label> <span>${
+          family
+            ? family.weekly_limit_cents > 0
+              ? formatCents(family.weekly_limit_cents)
+              : 'Sin límite definido'
+            : '$ ____________'
+        }</span></div>
+        <div><label>Día de pago:</label> <span>${payDayHtml}</span></div>
+        <div><label>Forma de pago:</label> <span>${
+          family
+            ? escapeHtml(paymentLabels[family.payment_method_pref] || family.payment_method_pref)
+            : 'Efectivo [&nbsp;] &nbsp; Transferencia [&nbsp;] &nbsp; Otro: ______'
+        }</span></div>
+        <div><label>Saldo anterior al registrarse:</label> <span>${
+          family ? formatCents(family.initial_balance_cents) : '$ ____________'
+        }</span></div>
+        <div><label>Estado del contrato:</label> <span>${
+          family ? (family.contract_signed ? 'Firmado' : 'Pendiente de firma') : 'Pendiente de firma'
+        }</span></div>
+      </div>
+
       <div class="terms">
-        <h3>Condiciones del Servicio de Crédito Escolar</h3>
-        <ul>
-          <li>El corte semanal de consumos comprende de <strong>lunes a sábado</strong>.</li>
-          <li>El estado de cuenta consolidado (detallado por hijo, producto, fecha y hora) se envía cada <strong>sábado vía WhatsApp</strong> al número registrado.</li>
-          <li>Fórmula semanal aplicada: <em>Total a pagar = Saldo anterior + Consumo de la semana &minus; Abonos</em>.</li>
-          <li>Tras <strong>${escapeHtml(settings.suspension_weeks_threshold || '2')} semanas consecutivas sin abono</strong>, el crédito familiar podrá suspenderse temporalmente hasta ponerse al día.</li>
-          <li>Los pedidos anticipados de Parvularia y 1° Ciclo deben realizarse antes de las <strong>${escapeHtml(settings.parvularia_cutoff_time || '07:30')} a.m.</strong></li>
-        </ul>
+        <h3>Condiciones del Crédito</h3>
+        <ol>
+          <li>El crédito es semanal, de <strong>Lunes a Sábado</strong>.</li>
+          <li>El reporte se envía el día <strong>Sábado por WhatsApp</strong> con el detalle por día y por hijo.</li>
+          <li>Si no se cancela el total, el saldo pendiente pasa automáticamente a la siguiente semana como Saldo Anterior.</li>
+          <li>El Total a Pagar es: <em>Semana + Saldo Anterior &minus; Abono</em>.</li>
+          <li>El Padre / Madre Responsable es la única persona autorizada para autorizar, reclamar o cancelar el crédito.</li>
+          <li>Cafetería Franco's puede suspender el crédito si hay <strong>${escapeHtml(settings.suspension_weeks_threshold || '2')} semanas</strong> sin abono.</li>
+          <li>El horario de recepción de pedido para primera infancia y 1° ciclo es hasta las <strong>${escapeHtml(settings.parvularia_cutoff_time || '07:30')} a.m.</strong>, para evitar retraso en el servicio. Después de esa hora ya no se podrá enviar el refrigerio hasta el siguiente receso.</li>
+        </ol>
+      </div>
+
+      <div class="auth-box">
+        <h3>Autorización</h3>
+        <p>
+          Yo, <strong>${escapeHtml(family?.guardian_name || '________________________________________')}</strong>, en mi calidad de Padre / Madre Responsable, autorizo que mi hijo/a consuma en ${escapeHtml(businessName)} y me comprometo a cancelar el total cada semana.
+        </p>
       </div>
 
       <div class="signatures">
         <div class="sig">
           <div class="line"></div>
-          <p>Firma del Padre / Responsable</p>
-          <small>DUI: ${escapeHtml(family.dui || '_____________________')}</small>
+          <p>Firma del Padre / Madre Responsable</p>
+          <small>DUI: ${escapeHtml(family?.dui || '_____________________')}</small>
         </div>
         <div class="sig">
           <div class="line"></div>
@@ -319,35 +430,51 @@ export function printFamilyContract(
   `;
 
   const css = `
-    @page { size: letter; margin: 16mm; }
-    body { font-family: 'Segoe UI', Arial, sans-serif; color: #18181b; font-size: 11.5px; line-height: 1.45; margin: 0; }
-    .sheet { max-width: 730px; margin: 0 auto; }
-    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1.5px solid #1E3317; padding-bottom: 12px; }
+    @page { size: letter; margin: 13mm; }
+    body { font-family: 'Segoe UI', Arial, sans-serif; color: #18181b; font-size: 10.8px; line-height: 1.38; margin: 0; }
+    .sheet { max-width: 740px; margin: 0 auto; }
+    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1.5px solid #1E3317; padding-bottom: 9px; }
     .brand { display: flex; align-items: center; gap: 12px; }
-    .logo { width: 64px; height: auto; object-fit: contain; }
-    .header h1 { margin: 0; font-size: 17px; color: #111827; letter-spacing: -0.01em; }
-    .header p { margin: 2px 0 0; color: #52525b; font-size: 11px; }
-    .code-box { border: 1px solid #d4d4d8; border-radius: 6px; padding: 6px 14px; text-align: center; background: #ffffff; }
-    .code-box span { display: block; font-size: 9px; letter-spacing: 0.08em; color: #52525b; font-weight: 700; }
-    .code-box strong { font-size: 15px; color: #111827; }
-    h2 { font-size: 12px; text-align: center; letter-spacing: 0.04em; color: #111827; border-bottom: 1px solid #e4e4e7; padding-bottom: 8px; margin: 16px 0 14px; }
-    h3 { font-size: 11.5px; font-weight: 700; margin: 16px 0 8px; color: #111827; text-transform: uppercase; letter-spacing: 0.03em; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 18px; border: 1px solid #d4d4d8; padding: 12px 14px; border-radius: 6px; background: #ffffff; }
+    .logo { width: 60px; height: auto; object-fit: contain; }
+    .header h1 { margin: 0; font-size: 16px; color: #111827; letter-spacing: -0.01em; }
+    .header p { margin: 1px 0 0; color: #52525b; font-size: 10px; }
+    .header p.slogan { color: #1E3317; font-style: italic; font-weight: 600; }
+    .code-box { border: 1px solid #d4d4d8; border-radius: 6px; padding: 5px 14px; text-align: center; background: #ffffff; }
+    .code-box span { display: block; font-size: 8.5px; letter-spacing: 0.08em; color: #52525b; font-weight: 700; }
+    .code-box strong { font-size: 14px; color: #111827; }
+    h2 { font-size: 11.5px; text-align: center; letter-spacing: 0.04em; color: #111827; margin: 10px 0 2px; }
+    .date-line { text-align: right; color: #52525b; font-size: 10px; margin: 0 0 8px; border-bottom: 1px solid #e4e4e7; padding-bottom: 6px; }
+    h3 { font-size: 10.5px; font-weight: 700; margin: 10px 0 5px; color: #111827; text-transform: uppercase; letter-spacing: 0.03em; }
+    .sub-meta { margin: 0 0 5px; font-size: 10.2px; color: #3f3f46; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 16px; border: 1px solid #d4d4d8; padding: 8px 12px; border-radius: 6px; background: #ffffff; }
+    .grid .full-span { grid-column: 1 / -1; }
     .grid label { font-weight: 600; color: #52525b; }
-    table { width: 100%; border-collapse: collapse; margin-top: 6px; }
-    th, td { border: 1px solid #e4e4e7; padding: 7px 8px; text-align: left; font-size: 11px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+    th, td { border: 1px solid #e4e4e7; padding: 5px 7px; text-align: left; font-size: 10.3px; }
     th { background: #f4f4f5; color: #18181b; font-weight: 700; }
     tbody tr:nth-child(even) { background: #fafafa; }
-    .terms { margin-top: 16px; border: 1px solid #e4e4e7; border-left: 3px solid #1E3317; border-radius: 4px; padding: 10px 14px; background: #fafafa; }
+    .terms { margin-top: 10px; border: 1px solid #e4e4e7; border-left: 3px solid #1E3317; border-radius: 4px; padding: 8px 12px; background: #fafafa; }
     .terms h3 { margin-top: 0; }
-    .terms ul { margin: 6px 0 0; padding-left: 16px; color: #27272a; }
-    .terms li { margin-bottom: 4px; }
-    .signatures { display: flex; justify-content: space-between; gap: 48px; margin-top: 52px; }
+    .terms ol { margin: 4px 0 0; padding-left: 16px; color: #27272a; }
+    .terms li { margin-bottom: 2.5px; }
+    .auth-box { margin-top: 9px; }
+    .auth-box p { margin: 2px 0 0; font-size: 10.5px; }
+    .signatures { display: flex; justify-content: space-between; gap: 48px; margin-top: 34px; }
     .sig { flex: 1; text-align: center; }
-    .sig .line { border-top: 1px solid #18181b; margin-bottom: 6px; }
-    .sig p { margin: 0; font-weight: 600; font-size: 11px; }
-    .sig small { color: #52525b; font-size: 10px; }
+    .sig .line { border-top: 1px solid #18181b; margin-bottom: 5px; }
+    .sig p { margin: 0; font-weight: 600; font-size: 10.5px; }
+    .sig small { color: #52525b; font-size: 9.5px; }
   `;
 
-  openPrintWindow(`Contrato ${family.account_code} - ${family.guardian_name}`, html, css);
+  openPrintWindow(
+    isBlank
+      ? 'Formato Registro de Crédito (En Blanco)'
+      : `Contrato ${accountCode} - ${family.guardian_name}`,
+    html,
+    css
+  );
+}
+
+export function printBlankFamilyContract(settings: Record<string, string>): void {
+  printFamilyContract(null, [], settings);
 }

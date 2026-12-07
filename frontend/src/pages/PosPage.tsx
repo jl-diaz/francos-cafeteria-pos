@@ -1028,6 +1028,35 @@ export function PosPage({
                 <span>{completedOrder.consumed_at.slice(0, 16)}</span>
               </div>
 
+              {completedOrder.student_name && (
+                <div className="rounded-xl bg-white border border-stone-200 px-3 py-2 text-xs space-y-0.5">
+                  <div className="font-bold text-stone-900">
+                    {completedOrder.student_code ? `[${completedOrder.student_code}] ` : ''}
+                    {completedOrder.student_name}
+                  </div>
+                  <div className="text-stone-600 flex flex-wrap gap-x-3 gap-y-0.5">
+                    {completedOrder.student_school_level === 'PERSONAL' ? (
+                      <span>Docente / Personal</span>
+                    ) : (
+                      completedOrder.student_grade && (
+                        <span>
+                          <strong>Grado:</strong> {completedOrder.student_grade}
+                          {completedOrder.student_section
+                            ? ` • Sección ${completedOrder.student_section}`
+                            : ''}
+                        </span>
+                      )
+                    )}
+                    {completedOrder.delivery_time && (
+                      <span className="text-[#846214] font-semibold">
+                        Hora de entrega: {completedOrder.delivery_time}
+                        {completedOrder.is_late_order === 1 ? ' (Después de corte)' : ''}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <div className="border-t border-stone-200 pt-2 space-y-1.5">
                 {completedOrder.items.map((item) => (
                   <div key={item.id} className="space-y-0.5">

@@ -20,7 +20,9 @@ import type {
   SchoolLevel,
   Student,
   WeeklyStatement,
+  WeeklyStatementDayGroup,
   WeeklyStatementDispatch,
+  WeeklyStatementStudentGroup,
 } from './types.js';
 
 export function formatCents(cents: number): string {
@@ -39,10 +41,15 @@ export interface CreateFamilyInput {
   guardian_name: string;
   dui?: string | null;
   whatsapp: string;
+  secondary_phone?: string;
+  email?: string;
+  address?: string;
   relationship?: string;
   account_type?: AccountType;
   weekly_limit_cents?: number;
   payment_method_pref?: PaymentMethodPref;
+  payment_day?: string;
+  credit_start_date?: string;
   initial_balance_cents?: number;
   contract_signed?: boolean;
   notes?: string;
@@ -60,10 +67,15 @@ export interface UpdateFamilyInput {
   guardian_name?: string;
   dui?: string | null;
   whatsapp?: string;
+  secondary_phone?: string;
+  email?: string;
+  address?: string;
   relationship?: string;
   account_type?: AccountType;
   weekly_limit_cents?: number;
   payment_method_pref?: PaymentMethodPref;
+  payment_day?: string;
+  credit_start_date?: string;
   initial_balance_cents?: number;
   contract_signed?: boolean;
   status?: FamilyStatus;
@@ -208,13 +220,47 @@ export function recordAuditLog(
   entityId: string | number = '',
   details: string = ''
 ): void {
+  const createdAt = formatLocalDateTime();
   db.prepare(`
-    INSERT INTO audit_logs (actor, action, entity_type, entity_id, details)
-    VALUES (?, ?, ?, ?, ?)
-  `).run(actor, action, entityType, String(entityId), details);
+    INSERT INTO audit_logs (actor, action, entity_type, entity_id, details, created_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run(actor, action, entityType, String(entityId), details, createdAt);
 }
 
-export function listAuditLogs(db: Database.Database, limit: number = 50): AuditLogEntry[] {
+export type AuditLogScope = 'day' | 'week' | 'all';
+
+export function listAuditLogs(
+  db: Database.Database,
+  options: number | { scope?: AuditLogScope; date?: string; limit?: number } = 50
+): AuditLogEntry[] {
+  const opts = typeof options === 'number' ? { scope: 'all' as AuditLogScope, limit: options } : options;
+  const scope: AuditLogScope = opts.scope ?? 'all';
+  const limit = Math.min(500, Math.max(1, opts.limit ?? (scope === 'all' ? 50 : 250)));
+  const targetDate =
+    opts.date && /^\d{4}-\d{2}-\d{2}$/.test(opts.date) ? opts.date : getLocalIsoDate();
+
+  if (scope === 'day') {
+    return db
+      .prepare('SELECT * FROM audit_logs WHERE substr(created_at, 1, 10) = ? ORDER BY id DESC LIMIT ?')
+      .all(targetDate, limit) as AuditLogEntry[];
+  }
+
+  if (scope === 'week') {
+    const [y, m, d] = targetDate.split('-').map(Number);
+    const base = new Date(y, m - 1, d);
+    const day = base.getDay();
+    const diffToMonday = day === 0 ? -6 : 1 - day;
+    const monday = new Date(y, m - 1, d + diffToMonday);
+    const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+    const weekStart = getLocalIsoDate(monday);
+    const weekEnd = getLocalIsoDate(sunday);
+    return db
+      .prepare(
+        'SELECT * FROM audit_logs WHERE substr(created_at, 1, 10) >= ? AND substr(created_at, 1, 10) <= ? ORDER BY id DESC LIMIT ?'
+      )
+      .all(weekStart, weekEnd, limit) as AuditLogEntry[];
+  }
+
   return db
     .prepare('SELECT * FROM audit_logs ORDER BY id DESC LIMIT ?')
     .all(limit) as AuditLogEntry[];
@@ -247,10 +293,10 @@ export function updateSettings(
 ): Record<string, string> {
   const stmt = db.prepare(`
     INSERT INTO settings (key, value, updated_at)
-    VALUES (?, ?, datetime('now', 'localtime'))
+    VALUES (?, ?, datetime('now', '-6 hours'))
     ON CONFLICT(key) DO UPDATE SET
       value = excluded.value,
-      updated_at = datetime('now', 'localtime')
+      updated_at = datetime('now', '-6 hours')
   `);
   const tx = db.transaction(() => {
     for (const [key, value] of Object.entries(entries)) {
@@ -287,32 +333,41 @@ export function createFamilyWithStudents(
       );
     }
 
+    const now = formatLocalDateTime();
     const familyRes = db
       .prepare(`
         INSERT INTO families (
-          account_code, guardian_name, dui, whatsapp, relationship,
-          account_type, weekly_limit_cents, payment_method_pref,
-          initial_balance_cents, contract_signed, notes
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          account_code, guardian_name, dui, whatsapp, secondary_phone, email, address,
+          relationship, account_type, weekly_limit_cents, payment_method_pref,
+          payment_day, credit_start_date, initial_balance_cents, contract_signed, notes,
+          created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       .run(
         accountCode,
         input.guardian_name.trim(),
         input.dui?.trim() || null,
         input.whatsapp.trim(),
+        input.secondary_phone?.trim() || '',
+        input.email?.trim() || '',
+        input.address?.trim() || '',
         input.relationship?.trim() || 'Padre/Madre',
         resolvedAccountType,
         input.weekly_limit_cents ?? 0,
         input.payment_method_pref || 'EFECTIVO',
+        input.payment_day?.trim() || 'Sábado',
+        input.credit_start_date?.trim() || getLocalIsoDate(),
         input.initial_balance_cents ?? 0,
         input.contract_signed ? 1 : 0,
-        input.notes?.trim() || ''
+        input.notes?.trim() || '',
+        now,
+        now
       );
 
     const familyId = Number(familyRes.lastInsertRowid);
     const insertStudent = db.prepare(`
-      INSERT INTO students (family_id, student_code, full_name, grade, section, school_level, allergies_notes)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO students (family_id, student_code, full_name, grade, section, school_level, allergies_notes, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const student of input.students) {
@@ -334,7 +389,8 @@ export function createFamilyWithStudents(
           grade,
           section,
           student.school_level,
-          student.allergies_notes?.trim() || ''
+          student.allergies_notes?.trim() || '',
+          now
         );
       } catch (err) {
         if (err instanceof Error && err.message.includes('idx_students_code_unique')) {
@@ -391,24 +447,34 @@ export function updateFamily(
       guardian_name = ?,
       dui = ?,
       whatsapp = ?,
+      secondary_phone = ?,
+      email = ?,
+      address = ?,
       relationship = ?,
       account_type = ?,
       weekly_limit_cents = ?,
       payment_method_pref = ?,
+      payment_day = ?,
+      credit_start_date = ?,
       initial_balance_cents = ?,
       contract_signed = ?,
       status = ?,
       notes = ?,
-      updated_at = datetime('now', 'localtime')
+      updated_at = datetime('now', '-6 hours')
     WHERE id = ?
   `).run(
     input.guardian_name !== undefined ? input.guardian_name.trim() : existing.guardian_name,
     input.dui !== undefined ? (input.dui?.trim() || null) : existing.dui,
     input.whatsapp !== undefined ? input.whatsapp.trim() : existing.whatsapp,
+    input.secondary_phone !== undefined ? input.secondary_phone.trim() : existing.secondary_phone,
+    input.email !== undefined ? input.email.trim() : existing.email,
+    input.address !== undefined ? input.address.trim() : existing.address,
     input.relationship !== undefined ? input.relationship.trim() : existing.relationship,
     input.account_type ?? existing.account_type,
     input.weekly_limit_cents ?? existing.weekly_limit_cents,
     input.payment_method_pref ?? existing.payment_method_pref,
+    input.payment_day !== undefined ? (input.payment_day.trim() || 'Sábado') : existing.payment_day,
+    input.credit_start_date !== undefined ? (input.credit_start_date.trim() || existing.credit_start_date) : existing.credit_start_date,
     input.initial_balance_cents ?? existing.initial_balance_cents,
     input.contract_signed !== undefined ? (input.contract_signed ? 1 : 0) : existing.contract_signed,
     input.status ?? existing.status,
@@ -730,8 +796,8 @@ export function createProductCategory(
   ).m;
 
   const info = db
-    .prepare('INSERT INTO product_categories (slug, name, sort_order) VALUES (?, ?, ?)')
-    .run(slug, name, maxSort + 1);
+    .prepare('INSERT INTO product_categories (slug, name, sort_order, created_at) VALUES (?, ?, ?, ?)')
+    .run(slug, name, maxSort + 1, formatLocalDateTime());
 
   return {
     ...(db
@@ -806,10 +872,11 @@ export function upsertProduct(
   }
 ): Product {
   const categorySlug = assertCategoryExists(db, input.category);
+  const now = formatLocalDateTime();
 
   db.prepare(`
-    INSERT INTO products (code, name, category, price_cents, is_quick_button, sort_order, active)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO products (code, name, category, price_cents, is_quick_button, sort_order, active, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(code) DO UPDATE SET
       name = excluded.name,
       category = excluded.category,
@@ -817,7 +884,7 @@ export function upsertProduct(
       is_quick_button = excluded.is_quick_button,
       sort_order = excluded.sort_order,
       active = excluded.active,
-      updated_at = datetime('now', 'localtime')
+      updated_at = excluded.updated_at
   `).run(
     input.code.trim().toUpperCase(),
     input.name.trim(),
@@ -825,7 +892,9 @@ export function upsertProduct(
     input.price_cents,
     input.is_quick_button === false ? 0 : 1,
     input.sort_order ?? 0,
-    input.active === false ? 0 : 1
+    input.active === false ? 0 : 1,
+    now,
+    now
   );
 
   return db
@@ -866,7 +935,7 @@ export function updateProductById(
         is_quick_button = ?,
         sort_order = ?,
         active = ?,
-        updated_at = datetime('now', 'localtime')
+        updated_at = datetime('now', '-6 hours')
       WHERE id = ?
     `).run(
       nextCode,
@@ -1355,6 +1424,101 @@ export function recordPayment(db: Database.Database, input: RecordPaymentInput):
     .get(Number(res.lastInsertRowid)) as Payment;
 }
 
+type StatementOrderRow = Order & {
+  student_name: string | null;
+  student_grade: string | null;
+  student_section: string | null;
+};
+
+function buildStatementBreakdowns(
+  family: FamilyBalanceRow,
+  weekOrders: StatementOrderRow[],
+  itemsByOrder: Map<number, OrderItem[]>
+): {
+  students_breakdown: WeeklyStatementStudentGroup[];
+  daily_breakdown: WeeklyStatementDayGroup[];
+} {
+  const byStudent = new Map<number, WeeklyStatementStudentGroup>();
+  const byDay = new Map<
+    string,
+    {
+      date: string;
+      total_cents: number;
+      studentsMap: Map<number, WeeklyStatementStudentGroup>;
+    }
+  >();
+
+  for (const order of weekOrders) {
+    const key = order.student_id ?? 0;
+    const studentName = order.student_name || family.guardian_name;
+    const grade = order.student_grade || '';
+    const section = order.student_section || '';
+    const items = itemsByOrder.get(order.id) || [];
+    const orderEntry = {
+      order_id: order.id,
+      order_number: order.order_number,
+      consumed_at: order.consumed_at,
+      total_cents: order.total_cents,
+      items,
+    };
+
+    let stuGroup = byStudent.get(key);
+    if (!stuGroup) {
+      stuGroup = {
+        student_id: key,
+        student_name: studentName,
+        grade,
+        section,
+        subtotal_cents: 0,
+        orders: [],
+      };
+      byStudent.set(key, stuGroup);
+    }
+    stuGroup.subtotal_cents += order.total_cents;
+    stuGroup.orders.push(orderEntry);
+
+    const dateKey = order.consumed_at.slice(0, 10);
+    let dayGroup = byDay.get(dateKey);
+    if (!dayGroup) {
+      dayGroup = {
+        date: dateKey,
+        total_cents: 0,
+        studentsMap: new Map(),
+      };
+      byDay.set(dateKey, dayGroup);
+    }
+    dayGroup.total_cents += order.total_cents;
+
+    let dayStu = dayGroup.studentsMap.get(key);
+    if (!dayStu) {
+      dayStu = {
+        student_id: key,
+        student_name: studentName,
+        grade,
+        section,
+        subtotal_cents: 0,
+        orders: [],
+      };
+      dayGroup.studentsMap.set(key, dayStu);
+    }
+    dayStu.subtotal_cents += order.total_cents;
+    dayStu.orders.push(orderEntry);
+  }
+
+  const daily_breakdown: WeeklyStatementDayGroup[] = Array.from(byDay.values())
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((d) => ({
+      date: d.date,
+      total_cents: d.total_cents,
+      students: Array.from(d.studentsMap.values()),
+    }));
+
+  return {
+    students_breakdown: Array.from(byStudent.values()),
+    daily_breakdown,
+  };
+}
+
 export function getWeeklyStatement(
   db: Database.Database,
   familyId: number,
@@ -1410,9 +1574,7 @@ export function getWeeklyStatement(
         AND o.consumed_at <= ?
       ORDER BY o.consumed_at ASC, o.id ASC
     `)
-    .all(familyId, startBoundary, endBoundary) as Array<
-      Order & { student_name: string | null; student_grade: string | null; student_section: string | null }
-    >;
+    .all(familyId, startBoundary, endBoundary) as StatementOrderRow[];
 
   const weekPayments = db
     .prepare(`
@@ -1434,38 +1596,30 @@ export function getWeeklyStatement(
     .get(familyId, weekStart, weekEnd) as WeeklyStatementDispatch | undefined;
 
   const weekConsumptionCents = weekOrders.reduce((sum, o) => sum + o.total_cents, 0);
+  const subtotalWithPreviousCents = previousBalanceCents + weekConsumptionCents;
   const weekPaymentsCents = weekPayments.reduce((sum, p) => sum + p.amount_cents, 0);
-  const totalDueCents = previousBalanceCents + weekConsumptionCents - weekPaymentsCents;
+  const totalDueCents = subtotalWithPreviousCents - weekPaymentsCents;
   const availableCreditCents = totalDueCents < 0 ? Math.abs(totalDueCents) : 0;
 
-  const getItems = db.prepare('SELECT * FROM order_items WHERE order_id = ? ORDER BY id ASC');
-  const byStudent = new Map<number, WeeklyStatement['students_breakdown'][number]>();
-
-  for (const order of weekOrders) {
-    const key = order.student_id ?? 0;
-    let group = byStudent.get(key);
-    if (!group) {
-      group = {
-        student_id: key,
-        student_name: order.student_name || family.guardian_name,
-        grade: order.student_grade || '',
-        section: order.student_section || '',
-        subtotal_cents: 0,
-        orders: [],
-      };
-      byStudent.set(key, group);
+  const itemsByOrder = new Map<number, OrderItem[]>();
+  const orderIds = weekOrders.map((o) => o.id);
+  if (orderIds.length > 0) {
+    const placeholders = orderIds.map(() => '?').join(', ');
+    const allItems = db
+      .prepare(`SELECT * FROM order_items WHERE order_id IN (${placeholders}) ORDER BY id ASC`)
+      .all(...orderIds) as OrderItem[];
+    for (const item of allItems) {
+      const arr = itemsByOrder.get(item.order_id);
+      if (arr) arr.push(item);
+      else itemsByOrder.set(item.order_id, [item]);
     }
-
-    const items = getItems.all(order.id) as OrderItem[];
-    group.subtotal_cents += order.total_cents;
-    group.orders.push({
-      order_id: order.id,
-      order_number: order.order_number,
-      consumed_at: order.consumed_at,
-      total_cents: order.total_cents,
-      items,
-    });
   }
+
+  const { students_breakdown, daily_breakdown } = buildStatementBreakdowns(
+    family,
+    weekOrders,
+    itemsByOrder
+  );
 
   return {
     family,
@@ -1473,12 +1627,14 @@ export function getWeeklyStatement(
     week_end: weekEnd,
     previous_balance_cents: previousBalanceCents,
     week_consumption_cents: weekConsumptionCents,
+    subtotal_with_previous_cents: subtotalWithPreviousCents,
     week_payments_cents: weekPaymentsCents,
     total_due_cents: totalDueCents,
     available_credit_cents: availableCreditCents,
     dispatched: dispatch?.sent === 1,
     dispatched_at: dispatch?.sent === 1 ? dispatch.sent_at : null,
-    students_breakdown: Array.from(byStudent.values()),
+    students_breakdown,
+    daily_breakdown,
     payments: weekPayments,
   };
 }
@@ -1531,10 +1687,10 @@ export function ensureMondayDispatchCycle(
 
     db.prepare(`
       INSERT INTO settings (key, value, updated_at)
-      VALUES ('last_dispatch_reset_week', ?, datetime('now', 'localtime'))
+      VALUES ('last_dispatch_reset_week', ?, datetime('now', '-6 hours'))
       ON CONFLICT(key) DO UPDATE SET
         value = excluded.value,
-        updated_at = datetime('now', 'localtime')
+        updated_at = datetime('now', '-6 hours')
     `).run(weekStart);
 
     recordAuditLog(
@@ -1682,8 +1838,9 @@ export function listWeeklyStatements(
     const fOrders = ordersByFamily.get(family.id) || [];
     const fPayments = weekPaymentsByFamily.get(family.id) || [];
     const weekConsumptionCents = fOrders.reduce((s, o) => s + o.total_cents, 0);
+    const subtotalWithPreviousCents = previousBalanceCents + weekConsumptionCents;
     const weekPaymentsCents = fPayments.reduce((s, p) => s + p.amount_cents, 0);
-    const totalDueCents = previousBalanceCents + weekConsumptionCents - weekPaymentsCents;
+    const totalDueCents = subtotalWithPreviousCents - weekPaymentsCents;
 
     if (
       weekConsumptionCents === 0 &&
@@ -1694,31 +1851,11 @@ export function listWeeklyStatements(
       continue;
     }
 
-    const byStudent = new Map<number, WeeklyStatement['students_breakdown'][number]>();
-    for (const order of fOrders) {
-      const key = order.student_id ?? 0;
-      let group = byStudent.get(key);
-      if (!group) {
-        group = {
-          student_id: key,
-          student_name: order.student_name || family.guardian_name,
-          grade: order.student_grade || '',
-          section: order.student_section || '',
-          subtotal_cents: 0,
-          orders: [],
-        };
-        byStudent.set(key, group);
-      }
-
-      group.subtotal_cents += order.total_cents;
-      group.orders.push({
-        order_id: order.id,
-        order_number: order.order_number,
-        consumed_at: order.consumed_at,
-        total_cents: order.total_cents,
-        items: itemsByOrder.get(order.id) || [],
-      });
-    }
+    const { students_breakdown, daily_breakdown } = buildStatementBreakdowns(
+      family,
+      fOrders,
+      itemsByOrder
+    );
 
     const dispatch = dispatchMap.get(family.id);
     const statement: WeeklyStatement = {
@@ -1727,12 +1864,14 @@ export function listWeeklyStatements(
       week_end: weekEnd,
       previous_balance_cents: previousBalanceCents,
       week_consumption_cents: weekConsumptionCents,
+      subtotal_with_previous_cents: subtotalWithPreviousCents,
       week_payments_cents: weekPaymentsCents,
       total_due_cents: totalDueCents,
       available_credit_cents: totalDueCents < 0 ? Math.abs(totalDueCents) : 0,
       dispatched: dispatch?.sent === 1,
       dispatched_at: dispatch?.sent === 1 ? dispatch.sent_at : null,
-      students_breakdown: Array.from(byStudent.values()),
+      students_breakdown,
+      daily_breakdown,
       payments: fPayments,
     };
 
@@ -1785,7 +1924,7 @@ export function setWeeklyStatementDispatch(
 
 export function formatWeeklyStatementWhatsApp(statement: WeeklyStatement): string {
   const lines: string[] = [
-    `*Franco's Cafetería y Catering*`,
+    `*Franco's Cafetería and Catering*`,
     `Estado de cuenta semanal (${statement.week_start} al ${statement.week_end})`,
     `Cuenta: *${statement.family.guardian_name}* (${statement.family.account_code})`,
     '',
@@ -1805,13 +1944,26 @@ export function formatWeeklyStatementWhatsApp(statement: WeeklyStatement): strin
     }
   }
 
+  if (statement.daily_breakdown.length > 0) {
+    lines.push('');
+    lines.push('*Total por día:*');
+    for (const day of statement.daily_breakdown) {
+      const stuParts =
+        day.students.length > 1
+          ? ` (${day.students.map((s) => `${s.student_name.split(' ')[0]} ${formatCents(s.subtotal_cents)}`).join(', ')})`
+          : '';
+      lines.push(`  • ${day.date}: *${formatCents(day.total_cents)}*${stuParts}`);
+    }
+  }
+
   lines.push('');
   lines.push(`Consumo de la semana: ${formatCents(statement.week_consumption_cents)}`);
   lines.push(`Saldo anterior: ${formatCents(statement.previous_balance_cents)}`);
-  lines.push(`Abonos de la semana: ${formatCents(statement.week_payments_cents)}`);
+  lines.push(`Total (Semana + Saldo ant.): ${formatCents(statement.subtotal_with_previous_cents)}`);
+  lines.push(`Abonos / Saldo disp.: ${formatCents(statement.week_payments_cents)}`);
 
   if (statement.available_credit_cents > 0) {
-    lines.push(`*Saldo disponible a favor: ${formatCents(statement.available_credit_cents)}*`);
+    lines.push(`*Nuevo saldo disponible a favor: ${formatCents(statement.available_credit_cents)}*`);
   } else {
     lines.push(`*Total a pagar: ${formatCents(statement.total_due_cents)}*`);
   }

@@ -45,6 +45,21 @@ export function getTodayLocalISO(): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
+export function getLocalDateTimeShort(date: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function formatAuditDateTime(raw: string): string {
+  const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(raw.trim());
+  if (!match) return raw;
+  const [, datePart, hhRaw, mm, ss] = match;
+  const hour24 = Number(hhRaw);
+  const period = hour24 >= 12 ? 'p.m.' : 'a.m.';
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${datePart} · ${hour12}:${mm}${ss ? `:${ss}` : ''} ${period}`;
+}
+
 export function getCurrentWeekRange(): {
   weekStart: string;
   weekEnd: string;
@@ -100,14 +115,14 @@ export function getCategoryLabel(
 }
 
 export const SCHOOL_LEVEL_LABELS: Record<SchoolLevel, string> = {
-  PARVULARIA: 'Parvularia',
+  PARVULARIA: 'Primera Infancia',
   PRIMER_CICLO: '1° Ciclo',
   CUARTO_A_BACHILLERATO: '4° a Bachillerato',
   PERSONAL: 'Personal / Docente',
 };
 
 export const GRADES_BY_LEVEL: Record<SchoolLevel, string[]> = {
-  PARVULARIA: ['Parvularia 4', 'Parvularia 5', 'Kínder 5', 'Preparatoria'],
+  PARVULARIA: ['Parvularia 4', 'Parvularia 5', 'Parvularia 6'],
   PRIMER_CICLO: ['1° Grado', '2° Grado', '3° Grado'],
   CUARTO_A_BACHILLERATO: [
     '4° Grado',
@@ -143,7 +158,7 @@ export const PAYMENT_STATUS_LABELS: Record<PaymentStatusCode, string> = {
 
 export const ORDER_TYPE_LABELS: Record<OrderType, string> = {
   POS_DIRECTO: 'Venta Directa (POS)',
-  RESERVA_PARVULARIA_1CICLO: 'Reserva Parvularia / 1° Ciclo',
+  RESERVA_PARVULARIA_1CICLO: 'Reserva Primera Infancia / 1° Ciclo',
   RESERVA_4_BACHILLERATO: 'Reserva 4° a Bachillerato',
 };
 

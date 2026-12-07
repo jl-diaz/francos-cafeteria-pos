@@ -236,7 +236,7 @@ export function OrdersPage({
           {(
             [
               ['ALL', 'Todas'],
-              ['PARVULARIA', 'Parvularia / 1° Ciclo'],
+              ['PARVULARIA', 'Primera Infancia / 1° Ciclo'],
               ['BACHILLERATO', '4° a Bachillerato'],
               ['PENDING_PAYMENT', 'Pendientes de Cobro (P)'],
             ] as Array<[OrderTab, string]>

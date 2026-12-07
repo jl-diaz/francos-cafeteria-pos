@@ -215,10 +215,15 @@ export const api = {
     guardian_name: string;
     dui?: string | null;
     whatsapp: string;
+    secondary_phone?: string;
+    email?: string;
+    address?: string;
     relationship?: string;
     account_type?: AccountType;
     weekly_limit_cents?: number;
     payment_method_pref?: PaymentMethodPref;
+    payment_day?: string;
+    credit_start_date?: string;
     initial_balance_cents?: number;
     contract_signed?: boolean;
     notes?: string;
@@ -242,10 +247,15 @@ export const api = {
       guardian_name?: string;
       dui?: string | null;
       whatsapp?: string;
+      secondary_phone?: string;
+      email?: string;
+      address?: string;
       relationship?: string;
       account_type?: AccountType;
       weekly_limit_cents?: number;
       payment_method_pref?: PaymentMethodPref;
+      payment_day?: string;
+      credit_start_date?: string;
       initial_balance_cents?: number;
       contract_signed?: boolean;
       status?: FamilyStatus;
@@ -412,8 +422,18 @@ export const api = {
   getDailyReport: (date: string) =>
     request<DailyReport>(`/api/reports/daily?date=${encodeURIComponent(date)}`),
 
-  listAuditLogs: (limit: number = 50) =>
-    request<AuditLogEntry[]>(`/api/audit-logs?limit=${limit}`),
+  listAuditLogs: (
+    options: number | { scope?: 'day' | 'week' | 'all'; date?: string; limit?: number } = 50
+  ) => {
+    if (typeof options === 'number') {
+      return request<AuditLogEntry[]>(`/api/audit-logs?limit=${options}`);
+    }
+    const qs = new URLSearchParams();
+    if (options.scope) qs.set('scope', options.scope);
+    if (options.date) qs.set('date', options.date);
+    if (options.limit) qs.set('limit', String(options.limit));
+    return request<AuditLogEntry[]>(`/api/audit-logs?${qs.toString()}`);
+  },
 
   createBackup: () =>
     request<{ ok: boolean; file: string }>('/api/backup', {
@@ -431,6 +451,9 @@ export const api = {
     request<TunnelStatus>('/api/tunnel/stop', {
       method: 'POST',
     }),
+
+  getBlankContractPdfUrl: (inline: boolean = false) =>
+    `/api/families/blank-contract.pdf${inline ? '?inline=1' : ''}`,
 
   getFamilyContractPdfUrl: (familyId: number, inline: boolean = false) =>
     `/api/families/${familyId}/contract.pdf${inline ? '?inline=1' : ''}`,

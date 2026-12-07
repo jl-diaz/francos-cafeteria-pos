@@ -963,4 +963,85 @@ describe('POS REST API & Security', () => {
       'INF |  https://sunshine-coffee-shop.trycloudflare.com                               |';
     expect(extractTunnelUrl(validLog)).toBe('https://sunshine-coffee-shop.trycloudflare.com');
   });
+
+  it('serves blank printable contract PDF and persists extended family registration fields', async () => {
+    const { baseUrl } = await startTestServer();
+    const blankRes = await fetch(`${baseUrl}/api/families/blank-contract.pdf`);
+    expect(blankRes.status).toBe(200);
+    expect(blankRes.headers.get('content-type')).toContain('application/pdf');
+    const blankBuf = Buffer.from(await blankRes.arrayBuffer());
+    expect(blankBuf.subarray(0, 5).toString('utf8')).toBe('%PDF-');
+
+    const token = await unlockAdmin(baseUrl, '1234');
+    const createRes = await fetch(`${baseUrl}/api/families`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-token': token },
+      body: JSON.stringify({
+        guardian_name: 'Sofía Martínez',
+        dui: '04567891-2',
+        whatsapp: '7888-9999',
+        secondary_phone: '2200-1122',
+        email: 'sofia@correo.com',
+        address: 'Residencial Las Palmas #12',
+        payment_day: 'Sábado',
+        credit_start_date: '2026-11-23',
+        students: [
+          {
+            full_name: 'Lucía Martínez',
+            grade: 'Kínder 5',
+            section: 'A',
+            school_level: 'PARVULARIA',
+          },
+        ],
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const created = await createRes.json();
+    expect(created.family.email).toBe('sofia@correo.com');
+    expect(created.family.secondary_phone).toBe('2200-1122');
+    expect(created.family.address).toBe('Residencial Las Palmas #12');
+    expect(created.family.payment_day).toBe('Sábado');
+    expect(created.family.credit_start_date).toBe('2026-11-23');
+  });
+
+  it('filters audit logs by day and week using local timestamps', async () => {
+    const db = openDatabase(':memory:');
+    seedDatabase(db);
+    const app = createApp(db);
+    const server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const addr = server.address() as AddressInfo;
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+    cleanups.push(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          server.close((err) => (err ? reject(err) : resolve()));
+        }),
+      async () => db.close()
+    );
+
+    const token = await unlockAdmin(baseUrl, '1234');
+    db.prepare(
+      `INSERT INTO audit_logs (actor, action, entity_type, entity_id, details, created_at)
+       VALUES ('ADMIN', 'TEST_SUNDAY_NIGHT', 'test', '1', 'Cambio nocturno', '2026-12-06 21:15:00')`
+    ).run();
+    db.prepare(
+      `INSERT INTO audit_logs (actor, action, entity_type, entity_id, details, created_at)
+       VALUES ('ADMIN', 'TEST_PREV_DAY', 'test', '2', 'Otro día de semana', '2026-12-03 10:00:00')`
+    ).run();
+
+    const dayRes = await fetch(
+      `${baseUrl}/api/audit-logs?scope=day&date=2026-12-06`,
+      { headers: { 'x-admin-token': token } }
+    ).then((r) => r.json());
+    expect(dayRes.some((l: { action: string }) => l.action === 'TEST_SUNDAY_NIGHT')).toBe(true);
+    expect(dayRes.some((l: { action: string }) => l.action === 'TEST_PREV_DAY')).toBe(false);
+
+    const weekRes = await fetch(
+      `${baseUrl}/api/audit-logs?scope=week&date=2026-12-06`,
+      { headers: { 'x-admin-token': token } }
+    ).then((r) => r.json());
+    expect(weekRes.some((l: { action: string }) => l.action === 'TEST_SUNDAY_NIGHT')).toBe(true);
+    expect(weekRes.some((l: { action: string }) => l.action === 'TEST_PREV_DAY')).toBe(true);
+  });
 });

@@ -109,6 +109,26 @@ function formatLeftRightLines(left: string, right: string, cols: number): string
   return [...wrapped, rightOnly];
 }
 
+function describeOrderStudentAndDelivery(order: OrderWithDetails): string[] {
+  const lines: string[] = [];
+  if (order.student_name) {
+    const codePrefix = order.student_code ? `[${order.student_code}] ` : '';
+    lines.push(`Estudiante: ${codePrefix}${order.student_name}`);
+
+    if (order.student_school_level === 'PERSONAL') {
+      lines.push('Nivel: Docente / Personal');
+    } else if (order.student_grade) {
+      const sec = order.student_section ? ` - Secc. ${order.student_section}` : '';
+      lines.push(`Grado: ${order.student_grade}${sec}`);
+    }
+  }
+  if (order.delivery_time) {
+    const lateTag = order.is_late_order === 1 ? ' (Despues de corte)' : '';
+    lines.push(`Hora entrega: ${order.delivery_time}${lateTag}`);
+  }
+  return lines;
+}
+
 function describeOrderPaymentMethod(order: OrderWithDetails): string[] {
   if (order.payment_status === '/') {
     const methodLabel =
@@ -122,17 +142,12 @@ function describeOrderPaymentMethod(order: OrderWithDetails): string[] {
   }
 
   if (order.payment_status === 'P') {
-    const lines = ['Forma de pago: Pendiente (P)'];
-    if (order.student_name) {
-      lines.push(`Alumno: ${order.student_name}`);
-    }
-    return lines;
+    return ['Forma de pago: Pendiente (P)'];
   }
 
   const lines = ['Forma de pago: Crédito escolar (C)'];
-  if (order.account_code || order.student_name) {
-    const ref = [order.account_code, order.student_name].filter(Boolean).join(' - ');
-    lines.push(`Cuenta: ${ref}`);
+  if (order.account_code) {
+    lines.push(`Cuenta: ${order.account_code}`);
   }
   return lines;
 }
@@ -192,6 +207,17 @@ export function buildOrderReceiptBytes(
     parts.push(encodeEscPosText(`${line}\n`));
   }
   parts.push(Buffer.from([0x1b, 0x45, 0x00, 0x1d, 0x21, 0x00]));
+
+  // Datos del estudiante, grado, sección y hora de entrega (si aplica)
+  const studentDeliveryLines = describeOrderStudentAndDelivery(order);
+  if (studentDeliveryLines.length > 0) {
+    parts.push(encodeEscPosText(`${divider}\n`));
+    for (const sLine of studentDeliveryLines) {
+      for (const wrapped of wrapText(sLine, cols)) {
+        parts.push(encodeEscPosText(`${wrapped}\n`));
+      }
+    }
+  }
 
   // Forma en que se canceló
   parts.push(encodeEscPosText(`${divider}\n`));

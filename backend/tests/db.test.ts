@@ -10,7 +10,9 @@ import {
   createOrder,
   formatCents,
   formatWeeklyStatementWhatsApp,
+  getAllSettings,
   getFamilyWithDetails,
+  getOrderWithDetails,
   getProductByCode,
   getWeeklyStatement,
   listFamiliesWithBalances,
@@ -20,6 +22,8 @@ import {
   updateOrderPaymentStatus,
   upsertProduct,
 } from '../src/db/repository.js';
+import { buildOrderReceiptBytes } from '../src/hardware/thermalPrinter.js';
+import { generateFamilyContractPdf, generateWeeklyStatementPdf } from '../src/pdf/pdfGenerator.js';
 import { seedDatabase } from '../src/db/seed.js';
 
 const openDbs: Database.Database[] = [];
@@ -186,15 +190,23 @@ describe('Franco\'s Cafetería POS SQLite Schema & Repository', () => {
     const statement = getWeeklyStatement(db, esquivel.id, '2026-11-23', '2026-11-28');
     expect(statement.previous_balance_cents).toBe(450);
     expect(statement.week_consumption_cents).toBe(580);
+    expect(statement.subtotal_with_previous_cents).toBe(1030);
     expect(statement.week_payments_cents).toBe(500);
     expect(statement.total_due_cents).toBe(530);
     expect(statement.available_credit_cents).toBe(0);
     expect(statement.students_breakdown).toHaveLength(2);
+    expect(statement.daily_breakdown).toHaveLength(1);
+    expect(statement.daily_breakdown[0].date).toBe('2026-11-23');
+    expect(statement.daily_breakdown[0].total_cents).toBe(580);
+    expect(statement.daily_breakdown[0].students).toHaveLength(2);
 
     const whatsappText = formatWeeklyStatementWhatsApp(statement);
     expect(whatsappText).toContain('Familia Esquivel');
     expect(whatsappText).toContain('Sophie Esquivel');
     expect(whatsappText).toContain('Sebastián Esquivel');
+    expect(whatsappText).toContain('Total por día');
+    expect(whatsappText).toContain('2026-11-23');
+    expect(whatsappText).toContain('$10.30');
     expect(whatsappText).toContain('$5.30');
 
     // Jesson Bonilla: prepaid $20.00 (2000), consumed $2.50 (250) -> available credit $17.50 (1750)
@@ -295,5 +307,86 @@ describe('Franco\'s Cafetería POS SQLite Schema & Repository', () => {
     expect(indexNames).toContain('idx_orders_fulfillment_consumed');
     expect(indexNames).toContain('idx_students_family_active');
     expect(indexNames).toContain('idx_product_categories_sort');
+  });
+
+  it('stores extended family fields, builds blank/filled contract PDFs and weekly PDF, and prints student grade/section/delivery time on tickets', async () => {
+    const db = createTestDb();
+    seedDatabase(db);
+    const settings = getAllSettings(db);
+
+    expect(settings.business_slogan).toContain('alimenta el corazón');
+    expect(settings.business_phone).toBe('7942-4666');
+    expect(settings.business_owner).toBe('Maribel Hernandez Sosa');
+
+    const created = createFamilyWithStudents(db, {
+      guardian_name: 'Ana María López',
+      dui: '01234567-8',
+      whatsapp: '7777-8888',
+      secondary_phone: '2222-1111',
+      email: 'ana@ejemplo.com',
+      address: 'Col. Escalón, San Salvador',
+      payment_day: 'Lunes',
+      credit_start_date: '2026-11-23',
+      initial_balance_cents: 150,
+      students: [
+        {
+          full_name: 'Mateo López',
+          grade: '1° Grado',
+          section: 'B',
+          school_level: 'PRIMER_CICLO',
+        },
+        {
+          full_name: 'Camila López',
+          grade: '5° Grado',
+          section: 'C',
+          school_level: 'CUARTO_A_BACHILLERATO',
+        },
+      ],
+    });
+
+    expect(created.family.email).toBe('ana@ejemplo.com');
+    expect(created.family.secondary_phone).toBe('2222-1111');
+    expect(created.family.address).toBe('Col. Escalón, San Salvador');
+    expect(created.family.payment_day).toBe('Lunes');
+    expect(created.family.credit_start_date).toBe('2026-11-23');
+
+    // Blank contract PDF + filled contract PDF + weekly statement PDF
+    const blankPdf = await generateFamilyContractPdf(null, [], settings);
+    expect(blankPdf.subarray(0, 5).toString('utf8')).toBe('%PDF-');
+
+    const filledPdf = await generateFamilyContractPdf(created.family, created.students, settings);
+    expect(filledPdf.subarray(0, 5).toString('utf8')).toBe('%PDF-');
+
+    const { order: parvOrder } = createOrder(db, {
+      student_id: created.students[0].id,
+      payment_status: '/',
+      order_type: 'RESERVA_PARVULARIA_1CICLO',
+      delivery_time: '09:15',
+      items: [{ code: '01', quantity: 1 }],
+    });
+    const { order: secondCycleOrder } = createOrder(db, {
+      student_id: created.students[1].id,
+      payment_status: 'C',
+      order_type: 'RESERVA_4_BACHILLERATO',
+      items: [{ code: '08', quantity: 1 }],
+    });
+
+    const parvDetailed = getOrderWithDetails(db, parvOrder.id)!;
+    const secondDetailed = getOrderWithDetails(db, secondCycleOrder.id)!;
+
+    const parvTicketText = buildOrderReceiptBytes(parvDetailed, settings).toString('latin1');
+    expect(parvTicketText).toContain('Mateo');
+    expect(parvTicketText).toContain('1');
+    expect(parvTicketText).toContain('Secc. B');
+    expect(parvTicketText).toContain('Hora entrega: 09:15');
+
+    const secondTicketText = buildOrderReceiptBytes(secondDetailed, settings).toString('latin1');
+    expect(secondTicketText).toContain('Camila');
+    expect(secondTicketText).toContain('5');
+    expect(secondTicketText).toContain('Secc. C');
+
+    const stmt = getWeeklyStatement(db, created.family.id, '2026-11-23', '2026-11-28');
+    const stmtPdf = await generateWeeklyStatementPdf(stmt, settings);
+    expect(stmtPdf.subarray(0, 5).toString('utf8')).toBe('%PDF-');
   });
 });

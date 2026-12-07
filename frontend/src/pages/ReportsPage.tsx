@@ -22,7 +22,12 @@ import type {
   OrderWithDetails,
   TunnelStatus,
 } from '../types';
-import { formatCents, getTodayLocalISO } from '../utils/format';
+import {
+  formatAuditDateTime,
+  formatCents,
+  getLocalDateTimeShort,
+  getTodayLocalISO,
+} from '../utils/format';
 import { printThermalOrderTicket } from '../utils/print';
 import { ChangePinForm } from '../components/AdminPinModal';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -48,8 +53,16 @@ export function ReportsPage({
   const [report, setReport] = useState<DailyReport | null>(null);
   const [overdue, setOverdue] = useState<FamilyBalanceRow[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [auditScope, setAuditScope] = useState<'day' | 'week'>('day');
   const [backupFile, setBackupFile] = useState<string | null>(null);
 
+  const [businessSlogan, setBusinessSlogan] = useState(
+    settings.business_slogan || 'La comida hecha con amor alimenta el corazón'
+  );
+  const [businessPhone, setBusinessPhone] = useState(settings.business_phone || '7942-4666');
+  const [businessOwner, setBusinessOwner] = useState(
+    settings.business_owner || 'Maribel Hernandez Sosa'
+  );
   const [cutoffTime, setCutoffTime] = useState(settings.parvularia_cutoff_time || '07:30');
   const [weeksThreshold, setWeeksThreshold] = useState(
     settings.suspension_weeks_threshold || '2'
@@ -73,6 +86,9 @@ export function ReportsPage({
   const [tunnelBusy, setTunnelBusy] = useState(false);
 
   useEffect(() => {
+    setBusinessSlogan(settings.business_slogan || 'La comida hecha con amor alimenta el corazón');
+    setBusinessPhone(settings.business_phone || '7942-4666');
+    setBusinessOwner(settings.business_owner || 'Maribel Hernandez Sosa');
     setCutoffTime(settings.parvularia_cutoff_time || '07:30');
     setWeeksThreshold(settings.suspension_weeks_threshold || '2');
     setPrinterWidth(settings.printer_width_mm || '80');
@@ -95,7 +111,7 @@ export function ReportsPage({
 
       if (adminUnlocked) {
         const [logs, tunnel] = await Promise.all([
-          api.listAuditLogs(30),
+          api.listAuditLogs({ scope: auditScope, date, limit: 250 }),
           api.getTunnelStatus().catch(() => null),
         ]);
         setAuditLogs(logs);
@@ -109,7 +125,7 @@ export function ReportsPage({
     } finally {
       setLoadingReports(false);
     }
-  }, [date, weeksThreshold, adminUnlocked, onNotify]);
+  }, [date, auditScope, weeksThreshold, adminUnlocked, onNotify]);
 
   useEffect(() => {
     loadReports();
@@ -171,7 +187,7 @@ export function ReportsPage({
           notes: '',
           printed_receipt: 1,
           printed_kitchen_ticket: 0,
-          consumed_at: new Date().toISOString().slice(0, 16).replace('T', ' '),
+          consumed_at: getLocalDateTimeShort(),
           created_at: '',
           student_name: null,
           student_grade: null,
@@ -220,6 +236,9 @@ export function ReportsPage({
     setSavingSettings(true);
     try {
       const updated = await api.updateSettings({
+        business_slogan: businessSlogan.trim(),
+        business_phone: businessPhone.trim(),
+        business_owner: businessOwner.trim(),
         parvularia_cutoff_time: cutoffTime,
         suspension_weeks_threshold: weeksThreshold,
         printer_width_mm: printerWidth,
@@ -499,8 +518,44 @@ export function ReportsPage({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
+                <label htmlFor="cfg-owner" className="block text-xs font-semibold text-stone-600 mb-1">
+                  Propietaria (Contratos)
+                </label>
+                <input
+                  id="cfg-owner"
+                  type="text"
+                  value={businessOwner}
+                  onChange={(e) => setBusinessOwner(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-stone-300 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="cfg-phone" className="block text-xs font-semibold text-stone-600 mb-1">
+                  Teléfono Cafetería
+                </label>
+                <input
+                  id="cfg-phone"
+                  type="text"
+                  value={businessPhone}
+                  onChange={(e) => setBusinessPhone(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-stone-300 text-sm"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="cfg-slogan" className="block text-xs font-semibold text-stone-600 mb-1">
+                  Eslogan en Contratos
+                </label>
+                <input
+                  id="cfg-slogan"
+                  type="text"
+                  value={businessSlogan}
+                  onChange={(e) => setBusinessSlogan(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-stone-300 text-sm"
+                />
+              </div>
+              <div>
                 <label htmlFor="cfg-cutoff" className="block text-xs font-semibold text-stone-600 mb-1">
-                  Corte Parvularia
+                  Corte Primera Infancia
                 </label>
                 <input
                   id="cfg-cutoff"
@@ -761,14 +816,48 @@ export function ReportsPage({
 
       {/* Audit Log Panel */}
       <div className="rounded-3xl bg-white border border-stone-200 p-5 shadow-sm space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <History className="w-5 h-5 text-stone-700" />
-            <h2 className="font-bold text-stone-900 text-base">
-              Bitácora de Auditoría (Seguridad y Créditos)
-            </h2>
+            <div>
+              <h2 className="font-bold text-stone-900 text-base">
+                Bitácora de Auditoría (Seguridad y Créditos)
+              </h2>
+              {adminUnlocked && (
+                <p className="text-[11px] text-stone-500">
+                  {auditScope === 'day'
+                    ? `Mostrando registros del día ${date}`
+                    : `Mostrando registros de la semana de ${date}`}
+                </p>
+              )}
+            </div>
           </div>
-          {!adminUnlocked && (
+          {adminUnlocked ? (
+            <div className="inline-flex rounded-xl bg-stone-100 p-0.5 border border-stone-200">
+              <button
+                type="button"
+                onClick={() => setAuditScope('day')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  auditScope === 'day'
+                    ? 'bg-white text-[#1E3317] shadow-xs border border-stone-200'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                Del día
+              </button>
+              <button
+                type="button"
+                onClick={() => setAuditScope('week')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  auditScope === 'week'
+                    ? 'bg-white text-[#1E3317] shadow-xs border border-stone-200'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                De la semana
+              </button>
+            </div>
+          ) : (
             <button
               type="button"
               onClick={onRequireAdmin}
@@ -784,9 +873,13 @@ export function ReportsPage({
             Desbloquea el PIN de administrador para inspeccionar el historial de abonos, cambios de límites, cancelaciones e intentos de acceso.
           </p>
         ) : auditLogs.length === 0 ? (
-          <p className="text-xs text-stone-500 py-3">Sin registros de auditoría aún.</p>
+          <p className="text-xs text-stone-500 py-3">
+            {auditScope === 'day'
+              ? `Sin registros de auditoría para el ${date}.`
+              : `Sin registros de auditoría en la semana de ${date}.`}
+          </p>
         ) : (
-          <div className="overflow-x-auto max-h-64 overflow-y-auto">
+          <div className="overflow-x-auto max-h-72 overflow-y-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-stone-200 text-stone-500">
@@ -800,7 +893,7 @@ export function ReportsPage({
                 {auditLogs.map((log) => (
                   <tr key={log.id}>
                     <td className="py-2 pr-3 whitespace-nowrap text-stone-500">
-                      {log.created_at}
+                      {formatAuditDateTime(log.created_at)}
                     </td>
                     <td className="py-2 pr-3 font-semibold">{log.actor}</td>
                     <td className="py-2 pr-3 font-mono text-[11px] text-[#477C31]">

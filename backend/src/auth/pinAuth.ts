@@ -162,18 +162,18 @@ export function changeAdminPin(
   const tx = db.transaction(() => {
     db.prepare(`
       INSERT INTO settings (key, value, updated_at)
-      VALUES ('admin_pin_hash', ?, datetime('now', 'localtime'))
+      VALUES ('admin_pin_hash', ?, datetime('now', '-6 hours'))
       ON CONFLICT(key) DO UPDATE SET
         value = excluded.value,
-        updated_at = datetime('now', 'localtime')
+        updated_at = datetime('now', '-6 hours')
     `).run(nextHash);
 
     db.prepare(`
       INSERT INTO settings (key, value, updated_at)
-      VALUES ('admin_pin_is_default', '0', datetime('now', 'localtime'))
+      VALUES ('admin_pin_is_default', '0', datetime('now', '-6 hours'))
       ON CONFLICT(key) DO UPDATE SET
         value = '0',
-        updated_at = datetime('now', 'localtime')
+        updated_at = datetime('now', '-6 hours')
     `).run();
   });
 
