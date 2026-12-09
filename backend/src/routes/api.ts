@@ -1281,7 +1281,10 @@ export function createApiRouter(db: Database.Database): Router {
     if (process.env.NODE_ENV !== 'test') {
       setTimeout(async () => {
         try {
-          await stopTunnel();
+          await Promise.race([
+            stopTunnel(),
+            new Promise<void>((resolve) => setTimeout(resolve, 300)),
+          ]);
         } catch {
           // Ignore tunnel stop errors on shutdown
         }
@@ -1291,7 +1294,7 @@ export function createApiRouter(db: Database.Database): Router {
           // Ignore db close errors on shutdown
         }
         process.exit(0);
-      }, 150);
+      }, 100);
     }
   });
 

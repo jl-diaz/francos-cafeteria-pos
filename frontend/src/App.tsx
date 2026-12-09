@@ -254,22 +254,6 @@ export default function App() {
             </span>
           </button>
 
-          <div className="hidden xl:block rounded-xl bg-[#EEF6EA]/70 border border-[#C9DFBF] p-3 text-[11px] text-[#35522B]">
-            <p className="font-semibold text-[#1E3317]">
-              Impresora: {settings.printer_model || 'SAT 22T UE'} ({settings.printer_width_mm || '80'} mm)
-            </p>
-            <p className="mt-0.5">Corte Parvularia: {settings.parvularia_cutoff_time || '07:30'}</p>
-            {isDefaultPin && (
-              <button
-                type="button"
-                onClick={() => setActiveTab('reports')}
-                className="mt-1 text-[#9A761D] font-semibold underline text-left"
-              >
-                Cambiar PIN inicial (1234)
-              </button>
-            )}
-          </div>
-
           <button
             type="button"
             onClick={() => setConfirmExitOpen(true)}
