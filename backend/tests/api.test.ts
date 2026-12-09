@@ -1044,4 +1044,54 @@ describe('POS REST API & Security', () => {
     expect(weekRes.some((l: { action: string }) => l.action === 'TEST_SUNDAY_NIGHT')).toBe(true);
     expect(weekRes.some((l: { action: string }) => l.action === 'TEST_PREV_DAY')).toBe(true);
   });
+
+  it('requires Admin PIN to delete a family and blocks deletion when family has order/payment history', async () => {
+    const { baseUrl } = await startTestServer();
+    const families = await fetch(`${baseUrl}/api/families`).then((r) => r.json());
+    const familyWithHistory = families.find((f: { account_code: string }) => f.account_code === 'FAM-001');
+
+    // 1. Blocked without Admin PIN
+    const unauthRes = await fetch(`${baseUrl}/api/families/${familyWithHistory.id}`, {
+      method: 'DELETE',
+    });
+    expect(unauthRes.status).toBe(401);
+
+    const token = await unlockAdmin(baseUrl, '1234');
+
+    // 2. Blocked when family has orders/payments in history
+    const hasHistoryRes = await fetch(`${baseUrl}/api/families/${familyWithHistory.id}`, {
+      method: 'DELETE',
+      headers: { 'x-admin-token': token },
+    });
+    expect(hasHistoryRes.status).toBe(400);
+
+    // 3. Allowed when family has no orders or payments
+    const createdRes = await fetch(`${baseUrl}/api/families`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-token': token },
+      body: JSON.stringify({
+        guardian_name: 'Familia Temporal',
+        whatsapp: '7999-8888',
+        students: [
+          {
+            full_name: 'Alumno Temporal',
+            grade: '2° Grado',
+            section: 'A',
+            school_level: 'PRIMER_CICLO',
+          },
+        ],
+      }),
+    });
+    expect(createdRes.status).toBe(201);
+    const created = await createdRes.json();
+
+    const delRes = await fetch(`${baseUrl}/api/families/${created.family.id}`, {
+      method: 'DELETE',
+      headers: { 'x-admin-token': token },
+    });
+    expect(delRes.status).toBe(200);
+
+    const afterGet = await fetch(`${baseUrl}/api/families/${created.family.id}`);
+    expect(afterGet.status).toBe(404);
+  });
 });

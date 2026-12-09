@@ -23,6 +23,24 @@ function writeBatch(filePath, content) {
   fs.writeFileSync(filePath, crlf, 'utf8');
 }
 
+function buildIcoFromPng(pngBuffer) {
+  const width = pngBuffer.readUInt32BE(16);
+  const height = pngBuffer.readUInt32BE(20);
+  const header = Buffer.alloc(22);
+  header.writeUInt16LE(0, 0); // Reserved
+  header.writeUInt16LE(1, 2); // Icon type
+  header.writeUInt16LE(1, 4); // Image count
+  header.writeUInt8(width >= 256 ? 0 : width, 6);
+  header.writeUInt8(height >= 256 ? 0 : height, 7);
+  header.writeUInt8(0, 8); // Palette
+  header.writeUInt8(0, 9); // Reserved
+  header.writeUInt16LE(1, 10); // Color planes
+  header.writeUInt16LE(32, 12); // Bits per pixel
+  header.writeUInt32LE(pngBuffer.length, 14);
+  header.writeUInt32LE(22, 18); // Offset to PNG payload
+  return Buffer.concat([header, pngBuffer]);
+}
+
 function main() {
   assertExists(BACKEND_DIST, 'Ejecuta primero: npm run build');
   assertExists(FRONTEND_DIST, 'Ejecuta primero: npm run build');
@@ -32,11 +50,16 @@ function main() {
   fs.rmSync(OUTPUT_ROOT, { recursive: true, force: true });
   fs.mkdirSync(OUTPUT_ROOT, { recursive: true });
 
-  // 1. Copy Node runtime matching the compiled better_sqlite3 native binding ABI
+  // 1. Copy Node runtime matching the compiled better_sqlite3 native binding ABI + app icon
   const runtimeDir = path.join(OUTPUT_ROOT, 'runtime');
   fs.mkdirSync(runtimeDir, { recursive: true });
   const nodeBinName = process.platform === 'win32' ? 'node.exe' : 'node';
   fs.copyFileSync(process.execPath, path.join(runtimeDir, nodeBinName));
+  const logoPngPath = path.join(ROOT_DIR, 'frontend', 'public', 'francos-logo.png');
+  if (fs.existsSync(logoPngPath)) {
+    const icoBuffer = buildIcoFromPng(fs.readFileSync(logoPngPath));
+    fs.writeFileSync(path.join(runtimeDir, 'francos.ico'), icoBuffer);
+  }
 
   // 2. Copy compiled backend + production dependencies
   const outBackend = path.join(OUTPUT_ROOT, 'backend');
@@ -129,7 +152,7 @@ if not exist "%BASE%backend\\data\\francos-pos.sqlite" (
 echo Iniciando Franco's Cafeteria POS...
 echo Esperando a que el servidor quede listo (puede tardar unos segundos desde USB)...
 echo NO CIERRES esta ventana mientras uses la caja.
-start "" /b powershell -NoProfile -WindowStyle Hidden -Command "for ($i=0; $i -lt 60; $i++) { try { $r = Invoke-WebRequest -Uri 'http://127.0.0.1:3000/api/health' -UseBasicParsing -TimeoutSec 1; if ($r.StatusCode -eq 200) { Start-Process 'http://localhost:3000'; break } } catch {}; Start-Sleep -Milliseconds 500 }"
+start "" /b powershell -NoProfile -WindowStyle Hidden -Command "for ($i=0; $i -lt 60; $i++) { try { $r = Invoke-WebRequest -Uri 'http://127.0.0.1:3000/api/health' -UseBasicParsing -TimeoutSec 1; if ($r.StatusCode -eq 200) { $u='http://localhost:3000'; $pf=[Environment]::GetFolderPath('ProgramFiles'); $pf86=[Environment]::GetFolderPath('ProgramFilesX86'); $lad=[Environment]::GetFolderPath('LocalApplicationData'); $e=@((Join-Path $pf 'Microsoft\\Edge\\Application\\msedge.exe'),(Join-Path $pf86 'Microsoft\\Edge\\Application\\msedge.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1; $c=@((Join-Path $pf 'Google\\Chrome\\Application\\chrome.exe'),(Join-Path $pf86 'Google\\Chrome\\Application\\chrome.exe'),(Join-Path $lad 'Google\\Chrome\\Application\\chrome.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1; if ($e) { Start-Process $e -ArgumentList '--app=http://localhost:3000','--start-fullscreen' } elseif ($c) { Start-Process $c -ArgumentList '--app=http://localhost:3000','--start-fullscreen' } else { Start-Process $u }; break } } catch {}; Start-Sleep -Milliseconds 500 }"
 "%NODE_BIN%" --env-file-if-exists="%BASE%.env" "%BASE%backend\\dist\\index.js"
 if errorlevel 1 (
   echo.
@@ -166,7 +189,7 @@ if not exist "%BASE%backend\\data\\francos-pos.sqlite" (
 echo Iniciando Franco's Cafeteria POS...
 echo Esperando a que el servidor quede listo (puede tardar unos segundos desde USB)...
 echo NO CIERRES esta ventana mientras uses la caja.
-start "" /b powershell -NoProfile -WindowStyle Hidden -Command "for ($i=0; $i -lt 60; $i++) { try { $r = Invoke-WebRequest -Uri 'http://127.0.0.1:3000/api/health' -UseBasicParsing -TimeoutSec 1; if ($r.StatusCode -eq 200) { Start-Process 'http://localhost:3000'; break } } catch {}; Start-Sleep -Milliseconds 500 }"
+start "" /b powershell -NoProfile -WindowStyle Hidden -Command "for ($i=0; $i -lt 60; $i++) { try { $r = Invoke-WebRequest -Uri 'http://127.0.0.1:3000/api/health' -UseBasicParsing -TimeoutSec 1; if ($r.StatusCode -eq 200) { $u='http://localhost:3000'; $pf=[Environment]::GetFolderPath('ProgramFiles'); $pf86=[Environment]::GetFolderPath('ProgramFilesX86'); $lad=[Environment]::GetFolderPath('LocalApplicationData'); $e=@((Join-Path $pf 'Microsoft\\Edge\\Application\\msedge.exe'),(Join-Path $pf86 'Microsoft\\Edge\\Application\\msedge.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1; $c=@((Join-Path $pf 'Google\\Chrome\\Application\\chrome.exe'),(Join-Path $pf86 'Google\\Chrome\\Application\\chrome.exe'),(Join-Path $lad 'Google\\Chrome\\Application\\chrome.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1; if ($e) { Start-Process $e -ArgumentList '--app=http://localhost:3000','--start-fullscreen' } elseif ($c) { Start-Process $c -ArgumentList '--app=http://localhost:3000','--start-fullscreen' } else { Start-Process $u }; break } } catch {}; Start-Sleep -Milliseconds 500 }"
 "%NODE_BIN%" --env-file-if-exists="%BASE%.env" "%BASE%backend\\dist\\index.js"
 if errorlevel 1 (
   echo.
@@ -211,7 +234,7 @@ if %errorlevel% GEQ 8 (
 if not exist "%DEST%\\backend\\data" mkdir "%DEST%\\backend\\data"
 if not exist "%DEST%\\backend\\backups" mkdir "%DEST%\\backend\\backups"
 
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ws = New-Object -ComObject WScript.Shell; $desktop = [Environment]::GetFolderPath('Desktop'); $sc = $ws.CreateShortcut((Join-Path $desktop 'Francos Cafeteria POS.lnk')); $sc.TargetPath = '%DEST%\\1-Iniciar-POS.bat'; $sc.WorkingDirectory = '%DEST%'; $sc.Description = 'Abrir Franco''s Cafeteria POS'; $sc.Save()"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ws = New-Object -ComObject WScript.Shell; $desktop = [Environment]::GetFolderPath('Desktop'); $sc = $ws.CreateShortcut((Join-Path $desktop 'Francos Cafeteria POS.lnk')); $sc.TargetPath = '%DEST%\\1-Iniciar-POS.bat'; $sc.WorkingDirectory = '%DEST%'; $sc.Description = 'Abrir Franco''s Cafeteria POS'; if (Test-Path '%DEST%\\runtime\\francos.ico') { $sc.IconLocation = '%DEST%\\runtime\\francos.ico,0' }; $sc.WindowStyle = 7; $sc.Save()"
 echo.
 echo Listo! Se instalo limpio en %DEST% y se creo el acceso directo en el Escritorio.
 echo De aqui en adelante abre el acceso directo del Escritorio (o 1-Iniciar-POS.bat).

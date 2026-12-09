@@ -487,6 +487,32 @@ export function updateFamily(
     .get(familyId) as FamilyBalanceRow;
 }
 
+export function deleteFamily(db: Database.Database, familyId: number): Family {
+  const existing = db.prepare('SELECT * FROM families WHERE id = ?').get(familyId) as Family | undefined;
+  if (!existing) {
+    throw Object.assign(new Error(`Cuenta familiar #${familyId} no encontrada.`), { statusCode: 404 });
+  }
+
+  const ordersCount = (
+    db.prepare('SELECT COUNT(*) AS cnt FROM orders WHERE family_id = ?').get(familyId) as { cnt: number }
+  ).cnt;
+  const paymentsCount = (
+    db.prepare('SELECT COUNT(*) AS cnt FROM payments WHERE family_id = ?').get(familyId) as { cnt: number }
+  ).cnt;
+
+  if (ordersCount > 0 || paymentsCount > 0) {
+    throw Object.assign(
+      new Error(
+        `No se puede eliminar "${existing.guardian_name}" (${existing.account_code}) porque tiene ${ordersCount} orden(es) y ${paymentsCount} abono(s) en el historial. Cámbiala a Inactiva o Suspendida para conservar los reportes.`
+      ),
+      { statusCode: 400 }
+    );
+  }
+
+  db.prepare('DELETE FROM families WHERE id = ?').run(familyId);
+  return existing;
+}
+
 export function addStudentToFamily(
   db: Database.Database,
   familyId: number,

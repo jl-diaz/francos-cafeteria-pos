@@ -267,6 +267,12 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  deleteFamily: (id: number) =>
+    request<{ ok: boolean; deleted: { id: number; account_code: string; guardian_name: string } }>(
+      `/api/families/${id}`,
+      { method: 'DELETE' }
+    ),
+
   addStudentToFamily: (
     familyId: number,
     payload: {

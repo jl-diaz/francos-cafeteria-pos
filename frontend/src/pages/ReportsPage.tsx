@@ -33,6 +33,66 @@ import { ChangePinForm } from '../components/AdminPinModal';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { ReportsKpiSkeleton } from '../components/Skeleton';
 
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  UNLOCK_ADMIN: 'Sesión Admin abierta',
+  UNLOCK_FAILED: 'PIN incorrecto',
+  LOCK_ADMIN: 'Sesión Admin cerrada',
+  CHANGE_PIN: 'PIN cambiado',
+  CHANGE_PIN_FAILED: 'Error al cambiar PIN',
+  OPEN_DRAWER_MANUAL: 'Cajón abierto',
+  PRINT_TEST_RECEIPT: 'Prueba de impresora',
+  UPDATE_SETTINGS: 'Ajustes guardados',
+  CREATE_CATEGORY: 'Categoría agregada',
+  DELETE_CATEGORY: 'Categoría eliminada',
+  UPSERT_PRODUCT: 'Producto guardado',
+  UPDATE_PRODUCT: 'Producto actualizado',
+  CREATE_FAMILY: 'Familia registrada',
+  UPDATE_FAMILY: 'Familia actualizada',
+  DELETE_FAMILY: 'Familia eliminada',
+  ADD_STUDENT: 'Alumno agregado',
+  UPDATE_STUDENT: 'Alumno actualizado',
+  ORDER_LIMIT_OVERRIDE: 'Exceso autorizado',
+  UPDATE_ORDER_PAYMENT: 'Pago de orden cambiado',
+  CANCEL_ORDER: 'Orden cancelada',
+  RECORD_PAYMENT: 'Abono registrado',
+  RESET_WEEKLY_DISPATCHES: 'Envíos reiniciados',
+  MONDAY_DISPATCH_CYCLE_RESET: 'Inicio semanal',
+  IMPORT_PRODUCTS: 'Catálogo importado',
+  IMPORT_FAMILIES: 'Familias importadas',
+  CREATE_BACKUP: 'Respaldo creado',
+  START_MOBILE_TUNNEL: 'Túnel móvil activado',
+  STOP_MOBILE_TUNNEL: 'Túnel móvil apagado',
+};
+
+const LEGACY_SETTING_KEYS: Record<string, string> = {
+  business_slogan: 'Lema',
+  business_phone: 'Teléfono',
+  business_owner: 'Propietaria',
+  parvularia_cutoff_time: 'Hora de corte',
+  suspension_weeks_threshold: 'Semanas de mora',
+  printer_width_mm: 'Ancho de ticket',
+  drawer_mode: 'Modo de impresora',
+  drawer_target: 'Destino de impresora',
+  drawer_pin_channel: 'Canal RJ11',
+  auto_open_drawer_on_cash: 'Abrir cajón automático',
+  auto_print_receipt: 'Impresión automática',
+};
+
+function formatAuditDetails(action: string, details: string): string {
+  if (action === 'UPDATE_SETTINGS' && details.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(details) as Record<string, unknown>;
+      const labels = Object.keys(parsed).map((k) => LEGACY_SETTING_KEYS[k] || k);
+      return labels.length > 0
+        ? `Se actualizaron ajustes: ${labels.join(', ')}`
+        : 'Se actualizaron los ajustes del sistema';
+    } catch {
+      return details;
+    }
+  }
+  return details;
+}
+
 export function ReportsPage({
   settings,
   adminUnlocked,
@@ -896,10 +956,12 @@ export function ReportsPage({
                       {formatAuditDateTime(log.created_at)}
                     </td>
                     <td className="py-2 pr-3 font-semibold">{log.actor}</td>
-                    <td className="py-2 pr-3 font-mono text-[11px] text-[#477C31]">
-                      {log.action}
+                    <td className="py-2 pr-3 font-semibold text-stone-800 whitespace-nowrap">
+                      {AUDIT_ACTION_LABELS[log.action] || log.action}
                     </td>
-                    <td className="py-2 text-stone-700">{log.details}</td>
+                    <td className="py-2 text-stone-700">
+                      {formatAuditDetails(log.action, log.details)}
+                    </td>
                   </tr>
                 ))}
               </tbody>

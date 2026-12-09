@@ -422,7 +422,7 @@ export function commitProductsImport(
       'IMPORT_PRODUCTS',
       'product',
       '',
-      `Importados ${rows.length} productos (nuevos=${created}, actualizados=${updated})`
+      `Se importaron ${rows.length} productos (${created} nuevos, ${updated} actualizados)`
     );
   });
 
@@ -694,7 +694,7 @@ export function commitFamiliesImport(
       'IMPORT_FAMILIES',
       'family',
       '',
-      `Importadas ${families.length} cuentas (nuevas=${familiesCreated}, actualizadas=${familiesUpdated}, alumnos=${studentsAdded})`
+      `Se importaron ${families.length} cuentas familiares (${familiesCreated} nuevas, ${familiesUpdated} actualizadas, ${studentsAdded} alumnos)`
     );
   });
 

@@ -77,6 +77,8 @@ export function FamiliesPage({
   const [submittingForm, setSubmittingForm] = useState(false);
   const [confirmStatusFamily, setConfirmStatusFamily] = useState<FamilyBalanceRow | null>(null);
   const [togglingStatusId, setTogglingStatusId] = useState<number | null>(null);
+  const [confirmDeleteFamily, setConfirmDeleteFamily] = useState<FamilyBalanceRow | null>(null);
+  const [deletingFamilyId, setDeletingFamilyId] = useState<number | null>(null);
 
   // Create form state
   const [guardianName, setGuardianName] = useState('');
@@ -450,6 +452,22 @@ export function FamiliesPage({
       }
     } catch (err) {
       handleApiError(err, 'Error al actualizar contrato.');
+    }
+  }
+
+  async function handleDeleteFamily(family: FamilyBalanceRow) {
+    setDeletingFamilyId(family.id);
+    try {
+      await api.deleteFamily(family.id);
+      onNotify('success', `Cuenta ${family.account_code} (${family.guardian_name}) eliminada.`);
+      if (selectedFamily?.family.id === family.id) {
+        setSelectedFamily(null);
+      }
+      await loadFamilies();
+    } catch (err) {
+      handleApiError(err, 'No se pudo eliminar la familia.');
+    } finally {
+      setDeletingFamilyId(null);
     }
   }
 
@@ -1179,6 +1197,20 @@ export function FamiliesPage({
                 >
                   <Printer className="w-4 h-4" /> Imprimir
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!adminUnlocked) {
+                      onRequireAdmin();
+                      onNotify('error', 'Desbloquea el PIN de administrador para eliminar una familia.');
+                      return;
+                    }
+                    setConfirmDeleteFamily(selectedFamily.family);
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <Trash2 className="w-4 h-4" /> Eliminar
+                </button>
               </div>
             </div>
 
@@ -1826,6 +1858,29 @@ export function FamiliesPage({
         }
         tone={confirmStatusFamily?.status === 'SUSPENDED' ? 'primary' : 'danger'}
         loading={Boolean(confirmStatusFamily && togglingStatusId === confirmStatusFamily.id)}
+      />
+
+      <ConfirmModal
+        open={Boolean(confirmDeleteFamily)}
+        onCancel={() => setConfirmDeleteFamily(null)}
+        onConfirm={async () => {
+          if (!confirmDeleteFamily) return;
+          const fam = confirmDeleteFamily;
+          try {
+            await handleDeleteFamily(fam);
+          } finally {
+            setConfirmDeleteFamily(null);
+          }
+        }}
+        title="Eliminar cuenta familiar"
+        message={
+          confirmDeleteFamily
+            ? `¿Seguro que deseas eliminar la cuenta ${confirmDeleteFamily.account_code} (${confirmDeleteFamily.guardian_name}) y sus alumnos vinculados? Solo es posible si no tiene órdenes ni abonos registrados.`
+            : ''
+        }
+        confirmLabel="Sí, eliminar familia"
+        tone="danger"
+        loading={Boolean(confirmDeleteFamily && deletingFamilyId === confirmDeleteFamily.id)}
       />
     </div>
   );

@@ -15,6 +15,7 @@ import {
   createFamilyWithStudents,
   createOrder,
   createProductCategory,
+  deleteFamily,
   deleteProductCategory,
   ensureMondayDispatchCycle,
   formatCents,
@@ -80,6 +81,49 @@ const orderTypeSchema = z.enum([
   'RESERVA_4_BACHILLERATO',
 ]);
 const fulfillmentStatusSchema = z.enum(['PENDING', 'PREPARING', 'DELIVERED', 'CANCELLED']);
+
+const SETTING_LABELS_ES: Record<string, string> = {
+  business_name: 'Nombre del negocio',
+  business_slogan: 'Lema',
+  business_phone: 'Teléfono',
+  business_owner: 'Propietaria',
+  school_name: 'Colegio',
+  city: 'Ciudad',
+  parvularia_cutoff_time: 'Hora de corte',
+  suspension_weeks_threshold: 'Semanas de mora',
+  printer_model: 'Impresora',
+  printer_width_mm: 'Ancho de ticket',
+  drawer_mode: 'Modo de impresora/cajón',
+  drawer_target: 'Destino de impresora',
+  drawer_pin_channel: 'Canal RJ11',
+  auto_open_drawer_on_cash: 'Apertura automática de cajón',
+  auto_print_receipt: 'Impresión automática de ticket',
+};
+
+const FAMILY_STATUS_ES: Record<string, string> = {
+  ACTIVE: 'Activa',
+  SUSPENDED: 'Suspendida',
+  INACTIVE: 'Inactiva',
+};
+
+const PAYMENT_STATUS_ES: Record<string, string> = {
+  '/': 'Contado (/)',
+  P: 'Pendiente (P)',
+  C: 'Crédito (C)',
+};
+
+const PAYMENT_METHOD_ES: Record<string, string> = {
+  EFECTIVO: 'Efectivo',
+  TRANSFERENCIA: 'Transferencia',
+  OTRO: 'Otro',
+};
+
+function describeSettingsUpdate(entries: Record<string, string>): string {
+  const labels = Object.keys(entries).map((k) => SETTING_LABELS_ES[k] || k);
+  return labels.length > 0
+    ? `Se actualizaron ajustes: ${labels.join(', ')}`
+    : 'Se actualizaron los ajustes del sistema';
+}
 
 function parseId(raw: string | string[]): number {
   const value = Array.isArray(raw) ? raw[0] : raw;
@@ -310,7 +354,7 @@ export function createApiRouter(db: Database.Database): Router {
       if (v !== undefined) entries[k] = v;
     }
     const updated = updateSettings(db, entries);
-    recordAuditLog(db, 'ADMIN', 'UPDATE_SETTINGS', 'settings', '', JSON.stringify(entries));
+    recordAuditLog(db, 'ADMIN', 'UPDATE_SETTINGS', 'settings', '', describeSettingsUpdate(entries));
     res.json(updated);
   });
 
@@ -332,7 +376,7 @@ export function createApiRouter(db: Database.Database): Router {
       'CREATE_CATEGORY',
       'category',
       created.id,
-      `[${created.slug}] ${created.name}`
+      `Se agregó la categoría "${created.name}"`
     );
     res.status(201).json(created);
   });
@@ -346,7 +390,7 @@ export function createApiRouter(db: Database.Database): Router {
       'DELETE_CATEGORY',
       'category',
       id,
-      `[${deleted.slug}] ${deleted.name}`
+      `Se eliminó la categoría "${deleted.name}"`
     );
     res.json({ ok: true, deleted });
   });
@@ -390,7 +434,7 @@ export function createApiRouter(db: Database.Database): Router {
       'UPSERT_PRODUCT',
       'product',
       created.id,
-      `[${created.code}] ${created.name} = ${formatCents(created.price_cents)}`
+      `Producto "${created.name}" (código ${created.code}) guardado a ${formatCents(created.price_cents)}`
     );
     res.status(201).json(created);
   });
@@ -414,7 +458,7 @@ export function createApiRouter(db: Database.Database): Router {
       'UPDATE_PRODUCT',
       'product',
       id,
-      `[${updated.code}] ${updated.name} = ${formatCents(updated.price_cents)}`
+      `Producto "${updated.name}" (código ${updated.code}) actualizado a ${formatCents(updated.price_cents)}`
     );
     res.json(updated);
   });
@@ -557,7 +601,7 @@ export function createApiRouter(db: Database.Database): Router {
       'CREATE_FAMILY',
       'family',
       created.family.id,
-      `${created.family.account_code} ${created.family.guardian_name}`
+      `Nueva cuenta ${created.family.account_code} (${created.family.guardian_name})`
     );
     res.status(201).json(created);
   });
@@ -590,9 +634,23 @@ export function createApiRouter(db: Database.Database): Router {
       'UPDATE_FAMILY',
       'family',
       id,
-      `${updated.account_code} estado=${updated.status} límite=${formatCents(updated.weekly_limit_cents)} saldo_ini=${formatCents(updated.initial_balance_cents)}`
+      `${updated.account_code} (${updated.guardian_name}): estado ${FAMILY_STATUS_ES[updated.status] || updated.status}, límite ${formatCents(updated.weekly_limit_cents)}`
     );
     res.json(updated);
+  });
+
+  router.delete('/families/:id', requireAdmin, (req, res) => {
+    const id = parseId(req.params.id);
+    const deleted = deleteFamily(db, id);
+    recordAuditLog(
+      db,
+      'ADMIN',
+      'DELETE_FAMILY',
+      'family',
+      id,
+      `Se eliminó la cuenta ${deleted.account_code} (${deleted.guardian_name})`
+    );
+    res.json({ ok: true, deleted });
   });
 
   router.post('/families/:id/students', requireAdmin, (req, res) => {
@@ -617,13 +675,14 @@ export function createApiRouter(db: Database.Database): Router {
       });
     const payload = schema.parse(req.body);
     const student = addStudentToFamily(db, familyId, payload);
+    const fam = getFamilyBalanceById(db, familyId);
     recordAuditLog(
       db,
       'ADMIN',
       'ADD_STUDENT',
       'student',
       student.id,
-      `${student.full_name} -> Familia #${familyId}`
+      `Se agregó a ${student.full_name} a la cuenta ${fam?.account_code || `#${familyId}`}`
     );
     res.status(201).json(student);
   });
@@ -647,7 +706,7 @@ export function createApiRouter(db: Database.Database): Router {
       'UPDATE_STUDENT',
       'student',
       id,
-      `${updated.full_name} (${updated.grade} ${updated.section}) activo=${updated.active}`
+      `${updated.full_name} (${updated.grade}${updated.section ? ` ${updated.section}` : ''}) — ${updated.active ? 'Activo' : 'Inactivo'}`
     );
     res.json(updated);
   });
@@ -846,7 +905,7 @@ export function createApiRouter(db: Database.Database): Router {
         'UPDATE_ORDER_PAYMENT',
         'order',
         id,
-        `#${existing.order_number}: ${existing.payment_status} -> ${payload.payment_status}`
+        `Orden #${existing.order_number} pasó de ${PAYMENT_STATUS_ES[existing.payment_status] || existing.payment_status} a ${PAYMENT_STATUS_ES[payload.payment_status] || payload.payment_status}`
       );
     }
 
@@ -929,7 +988,7 @@ export function createApiRouter(db: Database.Database): Router {
       'RECORD_PAYMENT',
       'payment',
       payment.id,
-      `${family?.account_code || payload.family_id}: +${formatCents(payment.amount_cents)} (${payment.method})`
+      `${family?.account_code || `Cuenta #${payload.family_id}`}${family?.guardian_name ? ` (${family.guardian_name})` : ''}: abono de ${formatCents(payment.amount_cents)} (${PAYMENT_METHOD_ES[payment.method] || payment.method})`
     );
 
     let drawer = null;
@@ -1180,7 +1239,7 @@ export function createApiRouter(db: Database.Database): Router {
   router.post('/backup', requireAdmin, async (_req, res) => {
     const file = await backupDatabase(db);
     const fileName = path.basename(file);
-    recordAuditLog(db, 'ADMIN', 'CREATE_BACKUP', 'backup', '', fileName);
+    recordAuditLog(db, 'ADMIN', 'CREATE_BACKUP', 'backup', '', `Copia de respaldo guardada (${fileName})`);
     res.status(201).json({ ok: true, file: fileName });
   });
 
@@ -1200,13 +1259,13 @@ export function createApiRouter(db: Database.Database): Router {
         { statusCode: 503 }
       );
     }
-    recordAuditLog(db, 'ADMIN', 'START_MOBILE_TUNNEL', 'tunnel', '', status.url);
+    recordAuditLog(db, 'ADMIN', 'START_MOBILE_TUNNEL', 'tunnel', '', `Túnel móvil activado (${status.url})`);
     res.json(status);
   });
 
   router.post('/tunnel/stop', requireAdmin, async (_req, res) => {
     const status = await stopTunnel();
-    recordAuditLog(db, 'ADMIN', 'STOP_MOBILE_TUNNEL', 'tunnel', '', 'Túnel apagado');
+    recordAuditLog(db, 'ADMIN', 'STOP_MOBILE_TUNNEL', 'tunnel', '', 'Túnel móvil apagado');
     res.json(status);
   });
 
