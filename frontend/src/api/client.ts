@@ -458,6 +458,11 @@ export const api = {
       method: 'POST',
     }),
 
+  shutdownSystem: () =>
+    request<{ ok: boolean }>('/api/system/shutdown', {
+      method: 'POST',
+    }),
+
   getBlankContractPdfUrl: (inline: boolean = false) =>
     `/api/families/blank-contract.pdf${inline ? '?inline=1' : ''}`,
 

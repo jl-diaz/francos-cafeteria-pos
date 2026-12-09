@@ -8,6 +8,7 @@ import {
   Lock,
   Moon,
   Package,
+  Power,
   Sun,
   Users,
   Wallet,
@@ -15,6 +16,7 @@ import {
 import { api } from './api/client';
 import { AdminPinModal } from './components/AdminPinModal';
 import { BrandLogo } from './components/BrandLogo';
+import { ConfirmModal } from './components/ConfirmModal';
 import { ToastBanner, type ToastMessage } from './components/Toast';
 import { AccountsPage } from './pages/AccountsPage';
 import { FamiliesPage } from './pages/FamiliesPage';
@@ -46,6 +48,8 @@ export default function App() {
   const [adminUnlocked, setAdminUnlocked] = useState(false);
   const [isDefaultPin, setIsDefaultPin] = useState(false);
   const [pinModalOpen, setPinModalOpen] = useState(false);
+  const [confirmExitOpen, setConfirmExitOpen] = useState(false);
+  const [exitingApp, setExitingApp] = useState(false);
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
       return localStorage.getItem('francos_theme') === 'dark';
@@ -114,9 +118,33 @@ export default function App() {
     }
   }
 
+  async function handleShutdownPos() {
+    setExitingApp(true);
+    try {
+      await api.shutdownSystem();
+      window.close();
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'No se pudo cerrar el servidor local.');
+    } finally {
+      setExitingApp(false);
+      setConfirmExitOpen(false);
+    }
+  }
+
   return (
     <div className="w-full min-h-screen bg-[#F6F8F4] text-[#1D2419] flex flex-col md:flex-row">
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
+
+      <ConfirmModal
+        open={confirmExitOpen}
+        onCancel={() => setConfirmExitOpen(false)}
+        onConfirm={handleShutdownPos}
+        title="Cerrar Franco's Cafetería POS"
+        message="Se cerrará la pantalla del sistema y se apagará el servidor local (incluido el túnel móvil si está activo)."
+        confirmLabel="Sí, cerrar POS"
+        tone="danger"
+        loading={exitingApp}
+      />
 
       <AdminPinModal
         open={pinModalOpen}
@@ -241,6 +269,22 @@ export default function App() {
               </button>
             )}
           </div>
+
+          <button
+            type="button"
+            onClick={() => setConfirmExitOpen(true)}
+            className="w-full min-h-[40px] px-2 xl:px-3 py-1.5 rounded-xl flex flex-col xl:flex-row items-center justify-center xl:justify-between gap-1 xl:gap-2 font-semibold border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-700 transition active:scale-[0.98]"
+            title="Cerrar aplicación y apagar servidor"
+          >
+            <div className="flex items-center gap-2">
+              <Power className="w-4 h-4 shrink-0" />
+              <span className="hidden xl:inline text-xs">Cerrar POS</span>
+            </div>
+            <span className="xl:hidden text-[10px] leading-none">Salir</span>
+            <span className="hidden xl:inline text-[11px] font-medium text-rose-700/80">
+              Apagar
+            </span>
+          </button>
         </div>
       </aside>
 

@@ -1269,5 +1269,31 @@ export function createApiRouter(db: Database.Database): Router {
     res.json(status);
   });
 
+  router.post('/system/shutdown', (req, res) => {
+    const remote = req.socket.remoteAddress || '';
+    const isLocal =
+      remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
+    if (!isLocal) {
+      res.status(403).json({ error: 'Solo disponible desde el equipo local de caja.' });
+      return;
+    }
+    res.json({ ok: true });
+    if (process.env.NODE_ENV !== 'test') {
+      setTimeout(async () => {
+        try {
+          await stopTunnel();
+        } catch {
+          // Ignore tunnel stop errors on shutdown
+        }
+        try {
+          db.close();
+        } catch {
+          // Ignore db close errors on shutdown
+        }
+        process.exit(0);
+      }, 150);
+    }
+  });
+
   return router;
 }
