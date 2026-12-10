@@ -28,10 +28,12 @@ import {
   RELATIONSHIP_OPTIONS,
   SCHOOL_LEVEL_LABELS,
   SECTION_OPTIONS,
+  WHATSAPP_COUNTRY_CODES,
   dollarsToCents,
   formatCents,
   formatDuiInput,
   formatPhoneInput,
+  formatWhatsAppNumberDisplay,
   getTodayLocalISO,
 } from '../utils/format';
 import {
@@ -83,6 +85,7 @@ export function FamiliesPage({
   // Create form state
   const [guardianName, setGuardianName] = useState('');
   const [dui, setDui] = useState('');
+  const [whatsappCountryCode, setWhatsappCountryCode] = useState('503');
   const [whatsapp, setWhatsapp] = useState('');
   const [secondaryPhone, setSecondaryPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -109,6 +112,7 @@ export function FamiliesPage({
   // Edit Family form state
   const [editFamName, setEditFamName] = useState('');
   const [editFamDui, setEditFamDui] = useState('');
+  const [editFamWhatsappCountryCode, setEditFamWhatsappCountryCode] = useState('503');
   const [editFamWhatsapp, setEditFamWhatsapp] = useState('');
   const [editFamSecondaryPhone, setEditFamSecondaryPhone] = useState('');
   const [editFamEmail, setEditFamEmail] = useState('');
@@ -199,6 +203,7 @@ export function FamiliesPage({
     setEditingFamily(fam);
     setEditFamName(fam.guardian_name);
     setEditFamDui(fam.dui || '');
+    setEditFamWhatsappCountryCode(fam.whatsapp_country_code || '503');
     setEditFamWhatsapp(fam.whatsapp);
     setEditFamSecondaryPhone(fam.secondary_phone || '');
     setEditFamEmail(fam.email || '');
@@ -260,9 +265,14 @@ export function FamiliesPage({
   async function handleCreateFamily(e: FormEvent) {
     e.preventDefault();
     if (submittingForm) return;
+    const cleanCountryCode = whatsappCountryCode.replace(/\D/g, '') || '503';
     const whatsappDigits = whatsapp.replace(/\D/g, '');
-    if (whatsappDigits.length < 8) {
-      onNotify('error', 'Ingresa un número de WhatsApp válido (mínimo 8 dígitos).');
+    const minDigits = cleanCountryCode === '503' ? 8 : 7;
+    if (whatsappDigits.length < minDigits) {
+      onNotify(
+        'error',
+        `Ingresa un número de WhatsApp válido (mínimo ${minDigits} dígitos).`
+      );
       return;
     }
     const trimmedDui = dui.trim();
@@ -294,6 +304,7 @@ export function FamiliesPage({
       await api.createFamily({
         guardian_name: guardianName,
         dui: trimmedDui || null,
+        whatsapp_country_code: cleanCountryCode,
         whatsapp,
         secondary_phone: secondaryPhone.trim(),
         email: email.trim(),
@@ -313,6 +324,7 @@ export function FamiliesPage({
       setCreateOpen(false);
       setGuardianName('');
       setDui('');
+      setWhatsappCountryCode('503');
       setWhatsapp('');
       setSecondaryPhone('');
       setEmail('');
@@ -346,9 +358,14 @@ export function FamiliesPage({
   async function handleSaveEditFamily(e: FormEvent) {
     e.preventDefault();
     if (!editingFamily || submittingForm) return;
+    const cleanEditCountryCode = editFamWhatsappCountryCode.replace(/\D/g, '') || '503';
     const whatsappDigits = editFamWhatsapp.replace(/\D/g, '');
-    if (whatsappDigits.length < 8) {
-      onNotify('error', 'Ingresa un número de WhatsApp válido (mínimo 8 dígitos).');
+    const minDigits = cleanEditCountryCode === '503' ? 8 : 7;
+    if (whatsappDigits.length < minDigits) {
+      onNotify(
+        'error',
+        `Ingresa un número de WhatsApp válido (mínimo ${minDigits} dígitos).`
+      );
       return;
     }
     const trimmedDui = editFamDui.trim();
@@ -363,6 +380,7 @@ export function FamiliesPage({
       await api.updateFamily(editingFamily.id, {
         guardian_name: editFamName,
         ...(isMaskedDui ? {} : { dui: trimmedDui || null }),
+        whatsapp_country_code: cleanEditCountryCode,
         whatsapp: editFamWhatsapp,
         secondary_phone: editFamSecondaryPhone.trim(),
         email: editFamEmail.trim(),
@@ -604,7 +622,8 @@ export function FamiliesPage({
                         {fam.guardian_name}
                       </h3>
                       <p className="text-xs text-stone-500">
-                        WhatsApp: {fam.whatsapp} • {fam.student_count}{' '}
+                        WhatsApp: {formatWhatsAppNumberDisplay(fam.whatsapp, fam.whatsapp_country_code)} •{' '}
+                        {fam.student_count}{' '}
                         {fam.student_count === 1 ? 'alumno' : 'alumnos'}
                       </p>
                     </div>
@@ -733,16 +752,54 @@ export function FamiliesPage({
               <label className="block text-xs font-semibold text-stone-700 mb-1">
                 WhatsApp (para reporte sábado) *
               </label>
-              <input
-                required
-                type="tel"
-                inputMode="tel"
-                maxLength={16}
-                value={whatsapp}
-                onChange={(e) => setWhatsapp(formatPhoneInput(e.target.value))}
-                placeholder="Ej. 7890-1234"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm"
-              />
+              <div className="flex gap-2">
+                <select
+                  aria-label="País del número de WhatsApp"
+                  value={
+                    WHATSAPP_COUNTRY_CODES.some((c) => c.code === whatsappCountryCode)
+                      ? whatsappCountryCode
+                      : 'OTHER'
+                  }
+                  onChange={(e) => {
+                    const nextCode = e.target.value === 'OTHER' ? '' : e.target.value;
+                    setWhatsappCountryCode(nextCode);
+                    setWhatsapp((prev) => formatPhoneInput(prev, nextCode || 'OTHER'));
+                  }}
+                  className="w-[46%] px-2.5 py-2.5 rounded-xl border border-stone-300 text-xs bg-white font-medium"
+                >
+                  {WHATSAPP_COUNTRY_CODES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.label}
+                    </option>
+                  ))}
+                  <option value="OTHER">Otro país (+código)</option>
+                </select>
+                {!WHATSAPP_COUNTRY_CODES.some((c) => c.code === whatsappCountryCode) && (
+                  <input
+                    required
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={whatsappCountryCode}
+                    onChange={(e) =>
+                      setWhatsappCountryCode(e.target.value.replace(/\D/g, '').slice(0, 4))
+                    }
+                    placeholder="503"
+                    aria-label="Código numérico de país"
+                    className="w-16 px-2.5 py-2.5 rounded-xl border border-stone-300 text-sm text-center font-semibold"
+                  />
+                )}
+                <input
+                  required
+                  type="tel"
+                  inputMode="tel"
+                  maxLength={16}
+                  value={whatsapp}
+                  onChange={(e) => setWhatsapp(formatPhoneInput(e.target.value, whatsappCountryCode))}
+                  placeholder={whatsappCountryCode === '503' ? 'Ej. 7890-1234' : 'Número local'}
+                  className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm"
+                />
+              </div>
             </div>
             <div>
               <label className="block text-xs font-semibold text-stone-700 mb-1">
@@ -1132,7 +1189,7 @@ export function FamiliesPage({
         }
         subtitle={
           selectedFamily
-            ? `WhatsApp: ${selectedFamily.family.whatsapp} • DUI: ${selectedFamily.family.dui || 'No registrado'}`
+            ? `WhatsApp: ${formatWhatsAppNumberDisplay(selectedFamily.family.whatsapp, selectedFamily.family.whatsapp_country_code)} • DUI: ${selectedFamily.family.dui || 'No registrado'}`
             : ''
         }
         maxWidthClass="max-w-3xl"
@@ -1442,15 +1499,55 @@ export function FamiliesPage({
                 <label className="block text-xs font-semibold text-stone-700 mb-1">
                   WhatsApp *
                 </label>
-                <input
-                  required
-                  type="tel"
-                  inputMode="tel"
-                  maxLength={16}
-                  value={editFamWhatsapp}
-                  onChange={(e) => setEditFamWhatsapp(formatPhoneInput(e.target.value))}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm"
-                />
+                <div className="flex gap-2">
+                  <select
+                    aria-label="País del número de WhatsApp"
+                    value={
+                      WHATSAPP_COUNTRY_CODES.some((c) => c.code === editFamWhatsappCountryCode)
+                        ? editFamWhatsappCountryCode
+                        : 'OTHER'
+                    }
+                    onChange={(e) => {
+                      const nextCode = e.target.value === 'OTHER' ? '' : e.target.value;
+                      setEditFamWhatsappCountryCode(nextCode);
+                      setEditFamWhatsapp((prev) => formatPhoneInput(prev, nextCode || 'OTHER'));
+                    }}
+                    className="w-[46%] px-2.5 py-2.5 rounded-xl border border-stone-300 text-xs bg-white font-medium"
+                  >
+                    {WHATSAPP_COUNTRY_CODES.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.label}
+                      </option>
+                    ))}
+                    <option value="OTHER">Otro país (+código)</option>
+                  </select>
+                  {!WHATSAPP_COUNTRY_CODES.some((c) => c.code === editFamWhatsappCountryCode) && (
+                    <input
+                      required
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={4}
+                      value={editFamWhatsappCountryCode}
+                      onChange={(e) =>
+                        setEditFamWhatsappCountryCode(e.target.value.replace(/\D/g, '').slice(0, 4))
+                      }
+                      placeholder="503"
+                      aria-label="Código numérico de país"
+                      className="w-16 px-2.5 py-2.5 rounded-xl border border-stone-300 text-sm text-center font-semibold"
+                    />
+                  )}
+                  <input
+                    required
+                    type="tel"
+                    inputMode="tel"
+                    maxLength={16}
+                    value={editFamWhatsapp}
+                    onChange={(e) =>
+                      setEditFamWhatsapp(formatPhoneInput(e.target.value, editFamWhatsappCountryCode))
+                    }
+                    className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm"
+                  />
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-stone-700 mb-1">

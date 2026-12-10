@@ -354,6 +354,7 @@ export default function App() {
           )}
           {activeTab === 'accounts' && (
             <AccountsPage
+              adminUnlocked={adminUnlocked}
               onRequireAdmin={() => setPinModalOpen(true)}
               onNotify={notify}
             />

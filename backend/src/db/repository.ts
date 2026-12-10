@@ -40,6 +40,7 @@ export interface CreateFamilyInput {
   account_code?: string;
   guardian_name: string;
   dui?: string | null;
+  whatsapp_country_code?: string;
   whatsapp: string;
   secondary_phone?: string;
   email?: string;
@@ -66,6 +67,7 @@ export interface CreateFamilyInput {
 export interface UpdateFamilyInput {
   guardian_name?: string;
   dui?: string | null;
+  whatsapp_country_code?: string;
   whatsapp?: string;
   secondary_phone?: string;
   email?: string;
@@ -85,6 +87,7 @@ export interface UpdateFamilyInput {
 export interface StudentSearchResult extends Student {
   account_code: string;
   guardian_name: string;
+  whatsapp_country_code: string;
   whatsapp: string;
   account_type: AccountType;
   family_status: string;
@@ -337,16 +340,17 @@ export function createFamilyWithStudents(
     const familyRes = db
       .prepare(`
         INSERT INTO families (
-          account_code, guardian_name, dui, whatsapp, secondary_phone, email, address,
+          account_code, guardian_name, dui, whatsapp_country_code, whatsapp, secondary_phone, email, address,
           relationship, account_type, weekly_limit_cents, payment_method_pref,
           payment_day, credit_start_date, initial_balance_cents, contract_signed, notes,
           created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       .run(
         accountCode,
         input.guardian_name.trim(),
         input.dui?.trim() || null,
+        (input.whatsapp_country_code || '503').replace(/\D/g, '') || '503',
         input.whatsapp.trim(),
         input.secondary_phone?.trim() || '',
         input.email?.trim() || '',
@@ -446,6 +450,7 @@ export function updateFamily(
     UPDATE families SET
       guardian_name = ?,
       dui = ?,
+      whatsapp_country_code = ?,
       whatsapp = ?,
       secondary_phone = ?,
       email = ?,
@@ -465,6 +470,9 @@ export function updateFamily(
   `).run(
     input.guardian_name !== undefined ? input.guardian_name.trim() : existing.guardian_name,
     input.dui !== undefined ? (input.dui?.trim() || null) : existing.dui,
+    input.whatsapp_country_code !== undefined
+      ? input.whatsapp_country_code.replace(/\D/g, '') || '503'
+      : existing.whatsapp_country_code || '503',
     input.whatsapp !== undefined ? input.whatsapp.trim() : existing.whatsapp,
     input.secondary_phone !== undefined ? input.secondary_phone.trim() : existing.secondary_phone,
     input.email !== undefined ? input.email.trim() : existing.email,
@@ -746,6 +754,7 @@ export function searchStudents(
         s.*,
         v.account_code,
         v.guardian_name,
+        v.whatsapp_country_code,
         v.whatsapp,
         v.account_type,
         v.status AS family_status,

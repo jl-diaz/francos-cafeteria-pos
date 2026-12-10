@@ -1,36 +1,48 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   Calendar,
   Check,
   CheckCircle2,
+  CheckSquare,
   CircleDashed,
   Copy,
   Download,
+  Loader2,
   MessageCircle,
   PlusCircle,
   RotateCcw,
   Search,
+  Send,
   Wallet,
 } from 'lucide-react';
 import { ApiError, api } from '../api/client';
-import type { FamilyBalanceRow, PaymentMethod, WeeklyStatement } from '../types';
+import type {
+  FamilyBalanceRow,
+  PaymentMethod,
+  WeeklyStatement,
+  WhatsAppBatchStatus,
+} from '../types';
 import {
   dollarsToCents,
   formatCents,
+  formatWhatsAppNumberDisplay,
   getCurrentWeekRange,
 } from '../utils/format';
 import { downloadPdfFromEndpoint } from '../utils/print';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { Modal } from '../components/Modal';
 import { LoadMoreBar, PAGE_SIZE, StatementsListSkeleton } from '../components/Skeleton';
+import { WhatsAppBatchModal } from '../components/WhatsAppBatchModal';
 
 type DispatchFilter = 'ALL' | 'PENDING' | 'SENT';
 const LAST_WEEK_STORAGE_KEY = 'francos_last_active_week';
 
 export function AccountsPage({
+  adminUnlocked,
   onRequireAdmin,
   onNotify,
 }: {
+  adminUnlocked: boolean;
   onRequireAdmin: () => void;
   onNotify: (type: 'success' | 'error', text: string) => void;
 }) {
@@ -58,6 +70,12 @@ export function AccountsPage({
   const [submittingPayment, setSubmittingPayment] = useState(false);
   const [resettingDispatches, setResettingDispatches] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+
+  // WhatsApp Bulk Selective Dispatch State
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [waModalOpen, setWaModalOpen] = useState(false);
+  const [waBatch, setWaBatch] = useState<WhatsAppBatchStatus | null>(null);
+  const notifiedBatchRef = useRef<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -93,6 +111,63 @@ export function AccountsPage({
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  // Recover active WhatsApp batch state if Admin is unlocked
+  useEffect(() => {
+    if (!adminUnlocked) return;
+    let active = true;
+    api
+      .getWhatsAppBatchStatus()
+      .then((batch) => {
+        if (!active) return;
+        if (batch.status === 'RUNNING') {
+          setWaBatch(batch);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [adminUnlocked]);
+
+  // Poll live progress while a WhatsApp batch is running
+  useEffect(() => {
+    if (!adminUnlocked || waBatch?.status !== 'RUNNING') return;
+
+    const timer = window.setInterval(async () => {
+      try {
+        const next = await api.getWhatsAppBatchStatus();
+        setWaBatch(next);
+        if (next.status !== 'RUNNING') {
+          void loadData();
+          if (next.batchId && notifiedBatchRef.current !== next.batchId) {
+            notifiedBatchRef.current = next.batchId;
+            const pendingCount = next.failedCount + next.skippedCount;
+            if (next.status === 'COMPLETED' && pendingCount === 0) {
+              onNotify(
+                'success',
+                `¡Envío por WhatsApp completado! ${next.sentCount} de ${next.total} enviados.`
+              );
+              setSelectedIds([]);
+            } else {
+              onNotify(
+                pendingCount > 0 ? 'error' : 'success',
+                `Envío finalizado: ${next.sentCount} enviados ✓, ${pendingCount} quedaron pendientes.`
+              );
+              const sentSet = new Set(
+                next.items.filter((i) => i.status === 'SENT').map((i) => i.familyId)
+              );
+              setSelectedIds((prev) => prev.filter((id) => !sentSet.has(id)));
+            }
+          }
+        }
+      } catch {
+        // Ignore transient polling error
+      }
+    }, 1500);
+
+    return () => window.clearInterval(timer);
+  }, [adminUnlocked, waBatch?.status, loadData, onNotify]);
 
   async function handleResetWeekDispatches() {
     setResettingDispatches(true);
@@ -157,6 +232,35 @@ export function AccountsPage({
     () => filteredStatements.slice(0, visibleCount),
     [filteredStatements, visibleCount]
   );
+
+  const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const selectedStatements = useMemo(
+    () => statements.filter((s) => selectedIdSet.has(s.family.id)),
+    [statements, selectedIdSet]
+  );
+
+  function toggleFamilySelection(familyId: number) {
+    setSelectedIds((prev) =>
+      prev.includes(familyId) ? prev.filter((id) => id !== familyId) : [...prev, familyId]
+    );
+  }
+
+  function selectAllPendingFiltered() {
+    setSelectedIds(filteredStatements.filter((s) => !s.dispatched).map((s) => s.family.id));
+  }
+
+  function handleOpenWhatsAppBatch() {
+    if (!adminUnlocked) {
+      onRequireAdmin();
+      onNotify('error', 'Desbloquea el PIN Admin para enviar estados de cuenta por WhatsApp.');
+      return;
+    }
+    if (selectedStatements.length === 0 && waBatch?.status !== 'RUNNING') {
+      onNotify('error', 'Selecciona al menos una familia de la lista para enviar por WhatsApp.');
+      return;
+    }
+    setWaModalOpen(true);
+  }
 
   async function handleDownloadStatementPdf(stmt: WeeklyStatement) {
     setDownloadingPdfId(stmt.family.id);
@@ -404,6 +508,79 @@ export function AccountsPage({
         </div>
       )}
 
+      {/* Live Background Loading Banner while WhatsApp Batch is Running */}
+      {waBatch?.status === 'RUNNING' && (
+        <div className="rounded-2xl bg-[#EEF6EA] border border-[#5B9A40] px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+          <div className="flex items-center gap-3 min-w-0">
+            <Loader2 className="w-5 h-5 text-[#5B9A40] animate-spin shrink-0" />
+            <div className="text-xs min-w-0">
+              <p className="font-bold text-[#1E3317]">
+                Enviando estados de cuenta por WhatsApp ({waBatch.processedCount} de {waBatch.total})...
+              </p>
+              <p className="text-[#35522B] truncate">
+                {waBatch.currentFamilyName
+                  ? `Procesando ahora: ${waBatch.currentFamilyName} • Enviados: ${waBatch.sentCount}`
+                  : `Enviados: ${waBatch.sentCount} • Fallidos: ${waBatch.failedCount}`}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setWaModalOpen(true)}
+            className="min-h-[38px] px-3.5 rounded-xl bg-[#5B9A40] hover:bg-[#477C31] text-white text-xs font-semibold shrink-0"
+          >
+            Ver progreso en vivo
+          </button>
+        </div>
+      )}
+
+      {/* Selective WhatsApp Bulk Action Bar */}
+      {!loading && filteredStatements.length > 0 && (
+        <div className="rounded-2xl bg-white border border-stone-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-stone-700 inline-flex items-center gap-1.5 mr-1">
+              <CheckSquare className="w-4 h-4 text-[#5B9A40]" />
+              Selección WhatsApp:
+            </span>
+            <button
+              type="button"
+              onClick={selectAllPendingFiltered}
+              className="min-h-[36px] px-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-semibold"
+            >
+              Seleccionar pendientes
+            </button>
+            {selectedIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedIds([])}
+                className="min-h-[36px] px-3 rounded-xl border border-stone-200 text-stone-600 hover:bg-stone-50 text-xs font-semibold"
+              >
+                Limpiar ({selectedIds.length})
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleOpenWhatsAppBatch}
+            disabled={selectedStatements.length === 0 && waBatch?.status !== 'RUNNING'}
+            className="min-h-[42px] px-4 rounded-xl bg-[#5B9A40] hover:bg-[#477C31] text-white text-xs font-semibold flex items-center gap-2 disabled:opacity-45 transition"
+          >
+            {waBatch?.status === 'RUNNING' ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Enviando ({waBatch.processedCount}/{waBatch.total})...
+              </>
+            ) : (
+              <>
+                <Send className="w-4 h-4" />
+                Enviar por WhatsApp ({selectedStatements.length})
+              </>
+            )}
+          </button>
+        </div>
+      )}
+
       {/* Weekly Statements List */}
       {loading ? (
         <StatementsListSkeleton count={5} />
@@ -419,19 +596,41 @@ export function AccountsPage({
             return (
               <div
                 key={stmt.family.id}
-                className={`rounded-3xl bg-white border p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
-                  stmt.dispatched ? 'border-[#C9DFBF] bg-[#EEF6EA]/25' : 'border-stone-200'
+                className={`rounded-3xl bg-white border p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition ${
+                  selectedIdSet.has(stmt.family.id)
+                    ? 'border-[#5B9A40] ring-2 ring-[#5B9A40]/20 bg-[#EEF6EA]/35'
+                    : stmt.dispatched
+                      ? 'border-[#C9DFBF] bg-[#EEF6EA]/25'
+                      : 'border-stone-200'
                 }`}
               >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="px-2 py-0.5 rounded-lg bg-[#1E3317] text-white text-[11px] font-bold">
-                      {stmt.family.account_code}
-                    </span>
-                    <h3 className="font-bold text-stone-900 text-base">
-                      {stmt.family.guardian_name}
-                    </h3>
-                    <span className="text-xs text-stone-500">• {stmt.family.whatsapp}</span>
+                <div className="flex items-start gap-3">
+                  <label
+                    className="pt-1 cursor-pointer shrink-0 flex items-center"
+                    title="Seleccionar para envío masivo por WhatsApp"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedIdSet.has(stmt.family.id)}
+                      onChange={() => toggleFamilySelection(stmt.family.id)}
+                      className="w-5 h-5 rounded accent-[#5B9A40] cursor-pointer"
+                    />
+                  </label>
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="px-2 py-0.5 rounded-lg bg-[#1E3317] text-white text-[11px] font-bold">
+                        {stmt.family.account_code}
+                      </span>
+                      <h3 className="font-bold text-stone-900 text-base">
+                        {stmt.family.guardian_name}
+                      </h3>
+                      <span className="text-xs text-stone-500">
+                        •{' '}
+                        {formatWhatsAppNumberDisplay(
+                          stmt.family.whatsapp,
+                          stmt.family.whatsapp_country_code
+                        )}
+                      </span>
 
                     <button
                       type="button"
@@ -469,6 +668,7 @@ export function AccountsPage({
                         Enviado: {stmt.dispatched_at.slice(0, 16)}
                       </span>
                     )}
+                  </div>
                   </div>
                 </div>
 
@@ -913,6 +1113,26 @@ export function AccountsPage({
         confirmLabel="Sí, reiniciar envíos"
         tone="danger"
         loading={resettingDispatches}
+      />
+
+      <WhatsAppBatchModal
+        open={waModalOpen}
+        onClose={() => {
+          setWaModalOpen(false);
+          void loadData();
+        }}
+        selectedStatements={selectedStatements}
+        weekStart={weekStart}
+        weekEnd={weekEnd}
+        activeBatch={waBatch}
+        onBatchUpdated={(batch) => {
+          setWaBatch(batch);
+          if (batch.status !== 'RUNNING') {
+            void loadData();
+          }
+        }}
+        onRequireAdmin={onRequireAdmin}
+        onNotify={onNotify}
       />
     </div>
   );

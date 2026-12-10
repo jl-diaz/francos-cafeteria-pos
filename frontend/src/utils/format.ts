@@ -26,17 +26,48 @@ export function formatDuiInput(raw: string): string {
   return `${digits.slice(0, 8)}-${digits.slice(8)}`;
 }
 
+export const WHATSAPP_COUNTRY_CODES: ReadonlyArray<{
+  code: string;
+  label: string;
+  short: string;
+}> = [
+  { code: '503', label: 'El Salvador (+503)', short: '+503' },
+  { code: '502', label: 'Guatemala (+502)', short: '+502' },
+  { code: '504', label: 'Honduras (+504)', short: '+504' },
+  { code: '505', label: 'Nicaragua (+505)', short: '+505' },
+  { code: '506', label: 'Costa Rica (+506)', short: '+506' },
+  { code: '507', label: 'Panamá (+507)', short: '+507' },
+  { code: '1', label: 'EE.UU. / Canadá (+1)', short: '+1' },
+  { code: '52', label: 'México (+52)', short: '+52' },
+  { code: '57', label: 'Colombia (+57)', short: '+57' },
+  { code: '34', label: 'España (+34)', short: '+34' },
+];
+
 /**
- * Formats Salvadoran phone/WhatsApp input cleanly as 0000-0000 (or international +digits).
+ * Formats WhatsApp input cleanly: 0000-0000 for El Salvador (+503), or up to 15 digits for foreign numbers.
  */
-export function formatPhoneInput(raw: string): string {
+export function formatPhoneInput(raw: string, countryCode: string = '503'): string {
   const trimmed = raw.trimStart();
   if (trimmed.startsWith('+')) {
     return `+${trimmed.slice(1).replace(/[^\d\s-]/g, '').slice(0, 15)}`;
   }
-  const digits = raw.replace(/\D/g, '').slice(0, 8);
-  if (digits.length <= 4) return digits;
-  return `${digits.slice(0, 4)}-${digits.slice(4)}`;
+  const cleanCode = countryCode.replace(/\D/g, '') || '503';
+  if (cleanCode === '503') {
+    const digits = raw.replace(/\D/g, '').slice(0, 8);
+    if (digits.length <= 4) return digits;
+    return `${digits.slice(0, 4)}-${digits.slice(4)}`;
+  }
+  return raw.replace(/[^\d\s-]/g, '').slice(0, 16);
+}
+
+export function formatWhatsAppNumberDisplay(
+  whatsapp: string,
+  countryCode: string = '503'
+): string {
+  const trimmed = whatsapp.trim();
+  if (trimmed.startsWith('+')) return trimmed;
+  const cleanCode = countryCode.replace(/\D/g, '') || '503';
+  return `+${cleanCode} ${trimmed}`;
 }
 
 export function getTodayLocalISO(): string {

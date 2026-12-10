@@ -15,11 +15,13 @@
   },
   "dependencies": {
     "@types/pdfkit": "^0.17.7",
+    "@whiskeysockets/baileys": "^7.2.0",
     "better-sqlite3": "^12.4.1",
     "cors": "^2.8.5",
     "exceljs": "^4.4.0",
     "express": "^5.1.0",
     "pdfkit": "^0.21.0",
+    "pino": "^10.4.0",
     "qrcode": "^1.5.4",
     "zod": "^4.6.7"
   },

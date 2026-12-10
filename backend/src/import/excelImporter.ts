@@ -56,6 +56,7 @@ export interface FamilyImportGroup {
   account_code: string;
   guardian_name: string;
   dui: string | null;
+  whatsapp_country_code: string;
   whatsapp: string;
   secondary_phone?: string;
   email?: string;
@@ -466,7 +467,9 @@ export async function previewFamiliesImport(
       'guardian_name',
       'nombre_responsable',
     ]);
+    const whatsappCountryCodeRaw = pickField(data, ['codigo_pais', 'pais_whatsapp', 'whatsapp_country_code', 'country_code']);
     const whatsapp = pickField(data, ['whatsapp', 'telefono', 'celular', 'tel']);
+    const whatsappCountryCode = whatsappCountryCodeRaw.replace(/\D/g, '') || '503';
     const secondaryPhone = pickField(data, ['otro_telefono', 'telefono_2', 'telefono_secundario', 'secondary_phone']);
     const email = pickField(data, ['correo', 'correo_electronico', 'email', 'e_mail']);
     const address = pickField(data, ['direccion', 'address', 'domicilio']);
@@ -551,6 +554,7 @@ export async function previewFamiliesImport(
         account_code: resolvedCode,
         guardian_name: guardianName,
         dui,
+        whatsapp_country_code: whatsappCountryCode,
         whatsapp,
         secondary_phone: secondaryPhone,
         email,
@@ -621,6 +625,7 @@ export function commitFamiliesImport(
         updateFamily(db, fam.existingFamilyId, {
           guardian_name: fam.guardian_name,
           dui: fam.dui,
+          whatsapp_country_code: fam.whatsapp_country_code,
           whatsapp: fam.whatsapp,
           secondary_phone: fam.secondary_phone,
           email: fam.email,
@@ -662,6 +667,7 @@ export function commitFamiliesImport(
           account_code: fam.account_code,
           guardian_name: fam.guardian_name,
           dui: fam.dui,
+          whatsapp_country_code: fam.whatsapp_country_code,
           whatsapp: fam.whatsapp,
           secondary_phone: fam.secondary_phone,
           email: fam.email,

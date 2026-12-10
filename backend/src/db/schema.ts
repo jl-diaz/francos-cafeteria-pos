@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS families (
   account_code TEXT NOT NULL UNIQUE,
   guardian_name TEXT NOT NULL,
   dui TEXT,
+  whatsapp_country_code TEXT NOT NULL DEFAULT '503',
   whatsapp TEXT NOT NULL,
   secondary_phone TEXT NOT NULL DEFAULT '',
   email TEXT NOT NULL DEFAULT '',
@@ -245,6 +246,7 @@ export function initializeSchema(db: Database.Database): void {
     ['address', "ALTER TABLE families ADD COLUMN address TEXT NOT NULL DEFAULT ''"],
     ['payment_day', "ALTER TABLE families ADD COLUMN payment_day TEXT NOT NULL DEFAULT 'Sábado'"],
     ['credit_start_date', "ALTER TABLE families ADD COLUMN credit_start_date TEXT NOT NULL DEFAULT ''"],
+    ['whatsapp_country_code', "ALTER TABLE families ADD COLUMN whatsapp_country_code TEXT NOT NULL DEFAULT '503'"],
   ];
   let refreshedFamilyCols = false;
   for (const [colName, alterSql] of familyBackfills) {

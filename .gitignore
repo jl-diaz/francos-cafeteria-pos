@@ -5,6 +5,7 @@ backend/bin/*.exe
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+backend/data/whatsapp-auth/
 backups/*
 !backups/.gitkeep
 coverage/

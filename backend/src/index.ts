@@ -8,6 +8,7 @@ import type Database from 'better-sqlite3';
 import { openDatabase } from './db/connection.js';
 import { ensureMondayDispatchCycle } from './db/repository.js';
 import { getActiveTunnelOrigin, setServerPort } from './network/tunnelManager.js';
+import { resumeWhatsAppIfSaved } from './network/whatsappManager.js';
 import { createApiRouter } from './routes/api.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -128,5 +129,6 @@ if (process.env.NODE_ENV !== 'test') {
 
   app.listen(PORT, () => {
     console.log(`Franco's Cafetería POS escuchando en http://localhost:${PORT}`);
+    resumeWhatsAppIfSaved();
   });
 }

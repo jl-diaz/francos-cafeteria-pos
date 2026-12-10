@@ -27,6 +27,8 @@ import type {
   StudentSearchResult,
   TunnelStatus,
   WeeklyStatement,
+  WhatsAppBatchStatus,
+  WhatsAppStatus,
 } from '../types';
 
 const TOKEN_STORAGE_KEY = 'francos_admin_token';
@@ -214,6 +216,7 @@ export const api = {
   createFamily: (payload: {
     guardian_name: string;
     dui?: string | null;
+    whatsapp_country_code?: string;
     whatsapp: string;
     secondary_phone?: string;
     email?: string;
@@ -246,6 +249,7 @@ export const api = {
     payload: {
       guardian_name?: string;
       dui?: string | null;
+      whatsapp_country_code?: string;
       whatsapp?: string;
       secondary_phone?: string;
       email?: string;
@@ -455,6 +459,38 @@ export const api = {
 
   stopTunnel: () =>
     request<TunnelStatus>('/api/tunnel/stop', {
+      method: 'POST',
+    }),
+
+  getWhatsAppStatus: () => request<WhatsAppStatus>('/api/whatsapp/status'),
+
+  connectWhatsApp: () =>
+    request<WhatsAppStatus>('/api/whatsapp/connect', {
+      method: 'POST',
+    }),
+
+  disconnectWhatsApp: (logout: boolean = true) =>
+    request<WhatsAppStatus>('/api/whatsapp/disconnect', {
+      method: 'POST',
+      body: JSON.stringify({ logout }),
+    }),
+
+  getWhatsAppBatchStatus: () => request<WhatsAppBatchStatus>('/api/whatsapp/batch/status'),
+
+  startWhatsAppBatch: (payload: {
+    week_start: string;
+    week_end: string;
+    family_ids: number[];
+    send_text: boolean;
+    send_pdf: boolean;
+  }) =>
+    request<WhatsAppBatchStatus>('/api/whatsapp/batch/send', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  cancelWhatsAppBatch: () =>
+    request<WhatsAppBatchStatus>('/api/whatsapp/batch/cancel', {
       method: 'POST',
     }),
 

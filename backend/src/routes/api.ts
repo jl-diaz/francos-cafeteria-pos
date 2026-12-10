@@ -54,6 +54,15 @@ import { openCashDrawer } from '../hardware/cashDrawer.js';
 import { printOrderReceipt, printTestReceipt } from '../hardware/thermalPrinter.js';
 import { getTunnelStatus, startTunnel, stopTunnel } from '../network/tunnelManager.js';
 import {
+  cancelWhatsAppBatch,
+  connectWhatsApp,
+  disconnectWhatsApp,
+  getWhatsAppBatchStatus,
+  getWhatsAppStatus,
+  startWhatsAppBatch,
+  stopWhatsAppClient,
+} from '../network/whatsappManager.js';
+import {
   generateFamilyContractPdf,
   generateWeeklyStatementPdf,
 } from '../pdf/pdfGenerator.js';
@@ -531,12 +540,18 @@ export function createApiRouter(db: Database.Database): Router {
     .nullable()
     .optional();
 
+  const whatsappCountryCodeSchema = z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/\D/g, ''))
+    .refine((v) => v.length >= 1 && v.length <= 4, 'Código de país inválido (1 a 4 dígitos).');
+
   const whatsappSchema = z
     .string()
     .trim()
-    .min(8, 'WhatsApp obligatorio (mínimo 8 dígitos)')
+    .min(7, 'WhatsApp obligatorio (mínimo 7 dígitos)')
     .max(30)
-    .refine((v) => v.replace(/\D/g, '').length >= 8, 'Ingresa un número de WhatsApp válido (mínimo 8 dígitos).');
+    .refine((v) => v.replace(/\D/g, '').length >= 7, 'Ingresa un número de WhatsApp válido (mínimo 7 dígitos).');
 
   const optionalEmailSchema = z
     .string()
@@ -556,6 +571,7 @@ export function createApiRouter(db: Database.Database): Router {
       account_code: z.string().trim().max(32).optional(),
       guardian_name: z.string().trim().min(2, 'Nombre del responsable obligatorio').max(150),
       dui: optionalDuiSchema,
+      whatsapp_country_code: whatsappCountryCodeSchema.optional(),
       whatsapp: whatsappSchema,
       secondary_phone: z.string().trim().max(30).optional(),
       email: optionalEmailSchema,
@@ -611,6 +627,7 @@ export function createApiRouter(db: Database.Database): Router {
     const schema = z.object({
       guardian_name: z.string().trim().min(2).max(150).optional(),
       dui: optionalDuiSchema,
+      whatsapp_country_code: whatsappCountryCodeSchema.optional(),
       whatsapp: whatsappSchema.optional(),
       secondary_phone: z.string().trim().max(30).optional(),
       email: optionalEmailSchema,
@@ -1164,6 +1181,7 @@ export function createApiRouter(db: Database.Database): Router {
             account_code: z.string().trim().min(1).max(32),
             guardian_name: z.string().trim().min(2).max(150),
             dui: z.string().max(20).nullable(),
+            whatsapp_country_code: whatsappCountryCodeSchema.default('503'),
             whatsapp: z.string().trim().min(4).max(30),
             secondary_phone: z.string().trim().max(30).optional(),
             email: z.string().trim().max(120).optional(),
@@ -1269,6 +1287,96 @@ export function createApiRouter(db: Database.Database): Router {
     res.json(status);
   });
 
+  // --- WhatsApp Auto Dispatch (Baileys) ---
+  router.get('/whatsapp/status', requireAdmin, (_req, res) => {
+    res.json(getWhatsAppStatus());
+  });
+
+  router.post('/whatsapp/connect', requireAdmin, async (_req, res) => {
+    const status = await connectWhatsApp();
+    recordAuditLog(
+      db,
+      'ADMIN',
+      'WHATSAPP_CONNECT',
+      'whatsapp',
+      '',
+      status.connected
+        ? `WhatsApp conectado (${status.phone || 'sesión activa'})`
+        : 'Solicitud de conexión WhatsApp (QR)'
+    );
+    res.json(status);
+  });
+
+  router.post('/whatsapp/disconnect', requireAdmin, async (req, res) => {
+    const logout = req.body?.logout !== false;
+    const status = await disconnectWhatsApp(logout);
+    recordAuditLog(db, 'ADMIN', 'WHATSAPP_DISCONNECT', 'whatsapp', '', 'Sesión WhatsApp desconectada');
+    res.json(status);
+  });
+
+  router.get('/whatsapp/batch/status', requireAdmin, (_req, res) => {
+    res.json(getWhatsAppBatchStatus());
+  });
+
+  router.post('/whatsapp/batch/send', requireAdmin, (req, res) => {
+    const schema = z
+      .object({
+        week_start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inicial inválida.'),
+        week_end: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha final inválida.'),
+        family_ids: z
+          .array(z.number().int().positive())
+          .min(1, 'Selecciona al menos una familia.'),
+        send_text: z.boolean().default(true),
+        send_pdf: z.boolean().default(true),
+      })
+      .refine((v) => v.week_start <= v.week_end, {
+        message: 'La fecha inicial no puede ser mayor a la fecha final.',
+        path: ['week_end'],
+      })
+      .refine((v) => v.send_text || v.send_pdf, {
+        message: 'Debes seleccionar enviar texto, PDF o ambos.',
+        path: ['send_text'],
+      });
+
+    const payload = schema.parse(req.body);
+    const isTestEnv = process.env.NODE_ENV === 'test';
+    const batch = startWhatsAppBatch(db, {
+      weekStart: payload.week_start,
+      weekEnd: payload.week_end,
+      familyIds: payload.family_ids,
+      sendText: payload.send_text,
+      sendPdf: payload.send_pdf,
+      delayMinMs: isTestEnv ? 0 : 6000,
+      delayMaxMs: isTestEnv ? 0 : 12000,
+    });
+
+    const modes = [payload.send_text ? 'Texto' : null, payload.send_pdf ? 'PDF' : null]
+      .filter(Boolean)
+      .join(' + ');
+    recordAuditLog(
+      db,
+      'ADMIN',
+      'WHATSAPP_BATCH_STARTED',
+      'whatsapp',
+      payload.week_start,
+      `Envío masivo iniciado (${batch.total} familias, ${modes})`
+    );
+    res.status(202).json(batch);
+  });
+
+  router.post('/whatsapp/batch/cancel', requireAdmin, (_req, res) => {
+    const batch = cancelWhatsAppBatch();
+    recordAuditLog(
+      db,
+      'ADMIN',
+      'WHATSAPP_BATCH_CANCELLED',
+      'whatsapp',
+      batch.weekStart || '',
+      'Envío masivo de WhatsApp detenido por el administrador'
+    );
+    res.json(batch);
+  });
+
   router.post('/system/shutdown', (req, res) => {
     const remote = req.socket.remoteAddress || '';
     const isLocal =
@@ -1282,8 +1390,8 @@ export function createApiRouter(db: Database.Database): Router {
       setTimeout(async () => {
         try {
           await Promise.race([
-            stopTunnel(),
-            new Promise<void>((resolve) => setTimeout(resolve, 300)),
+            Promise.all([stopTunnel(), stopWhatsAppClient()]),
+            new Promise<void>((resolve) => setTimeout(resolve, 400)),
           ]);
         } catch {
           // Ignore tunnel stop errors on shutdown

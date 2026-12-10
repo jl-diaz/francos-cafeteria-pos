@@ -40,6 +40,7 @@ export interface Family {
   account_code: string;
   guardian_name: string;
   dui: string | null;
+  whatsapp_country_code: string;
   whatsapp: string;
   secondary_phone: string;
   email: string;

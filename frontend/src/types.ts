@@ -66,6 +66,7 @@ export interface FamilyBalanceRow {
   account_code: string;
   guardian_name: string;
   dui: string | null;
+  whatsapp_country_code: string;
   whatsapp: string;
   secondary_phone: string;
   email: string;
@@ -106,6 +107,7 @@ export interface Student {
 export interface StudentSearchResult extends Student {
   account_code: string;
   guardian_name: string;
+  whatsapp_country_code: string;
   whatsapp: string;
   account_type: AccountType;
   family_status: FamilyStatus;
@@ -293,6 +295,7 @@ export interface FamilyImportGroup {
   account_code: string;
   guardian_name: string;
   dui: string | null;
+  whatsapp_country_code: string;
   whatsapp: string;
   relationship: string;
   account_type: AccountType;
@@ -313,4 +316,50 @@ export interface FamiliesImportPreview {
   errorCount: number;
   errors: ImportRowIssue[];
   families: FamilyImportGroup[];
+}
+
+export type WhatsAppConnState = 'DISCONNECTED' | 'CONNECTING' | 'QR_READY' | 'CONNECTED';
+
+export interface WhatsAppStatus {
+  state: WhatsAppConnState;
+  connected: boolean;
+  phone: string | null;
+  name: string | null;
+  qrDataUrl: string | null;
+  lastError: string | null;
+  hasSavedSession: boolean;
+}
+
+export type WhatsAppBatchItemStatus = 'PENDING' | 'SENDING' | 'SENT' | 'FAILED' | 'SKIPPED';
+
+export interface WhatsAppBatchItem {
+  familyId: number;
+  accountCode: string;
+  guardianName: string;
+  phoneDisplay: string;
+  status: WhatsAppBatchItemStatus;
+  attempts: number;
+  error: string | null;
+  sentAt: string | null;
+}
+
+export interface WhatsAppBatchStatus {
+  batchId: string | null;
+  status: 'IDLE' | 'RUNNING' | 'COMPLETED' | 'CANCELLED';
+  weekStart: string | null;
+  weekEnd: string | null;
+  sendText: boolean;
+  sendPdf: boolean;
+  total: number;
+  processedCount: number;
+  sentCount: number;
+  failedCount: number;
+  skippedCount: number;
+  currentFamilyId: number | null;
+  currentFamilyName: string | null;
+  estimatedRemainingSec: number;
+  startedAt: string | null;
+  finishedAt: string | null;
+  lastError: string | null;
+  items: WhatsAppBatchItem[];
 }
