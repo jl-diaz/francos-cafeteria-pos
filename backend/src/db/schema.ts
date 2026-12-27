@@ -366,12 +366,18 @@ export function initializeSchema(db: Database.Database): void {
     VALUES (?, ?, ?)
   `);
 
+  const existingCategoriesCount = (
+    db.prepare('SELECT COUNT(*) AS count FROM product_categories').get() as { count: number }
+  ).count;
+
   const tx = db.transaction(() => {
     for (const [key, value] of DEFAULT_SETTINGS) {
       insertSetting.run(key, value);
     }
-    for (const [slug, name, sortOrder] of DEFAULT_PRODUCT_CATEGORIES) {
-      insertCategory.run(slug, name, sortOrder);
+    if (existingCategoriesCount === 0) {
+      for (const [slug, name, sortOrder] of DEFAULT_PRODUCT_CATEGORIES) {
+        insertCategory.run(slug, name, sortOrder);
+      }
     }
     ensureDefaultAdminPin(db);
   });

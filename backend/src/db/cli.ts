@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { backupDatabase, DEFAULT_DB_PATH, openDatabase } from './connection.js';
-import { seedDatabase } from './seed.js';
+import { seedDemoDataWithRealCatalog, seedRealCatalog } from './catalog.js';
 
 const command = process.argv[2] || 'init';
 
@@ -15,7 +15,7 @@ async function main() {
       }
     }
     const db = openDatabase(dbPath);
-    const result = seedDatabase(db);
+    const result = seedDemoDataWithRealCatalog(db);
     db.close();
     console.log('Base de datos reiniciada y poblada:', { dbPath, ...result });
     return;
@@ -24,10 +24,11 @@ async function main() {
   const db = openDatabase(dbPath);
 
   if (command === 'init') {
-    console.log('Esquema SQLite inicializado correctamente en:', dbPath);
+    const productsCount = seedRealCatalog(db);
+    console.log('Esquema SQLite y catálogo inicializados correctamente en:', { dbPath, productsCount });
   } else if (command === 'seed') {
-    const result = seedDatabase(db);
-    console.log('Datos iniciales listos:', { dbPath, ...result });
+    const result = seedDemoDataWithRealCatalog(db);
+    console.log('Datos de prueba con catálogo real listos:', { dbPath, ...result });
   } else if (command === 'backup') {
     const dest = await backupDatabase(db);
     console.log('Respaldo creado en:', dest);

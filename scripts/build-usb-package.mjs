@@ -224,7 +224,7 @@ if "%SRC:~-1%"=="\\" set "SRC=%SRC:~0,-1%"
 set "DEST=C:\\FrancosPOS"
 
 echo Copiando Franco's Cafeteria POS a %DEST% (instalacion limpia sin datos de prueba)...
-robocopy "%SRC%" "%DEST%" /E /XD data backups /R:1 /W:1 /NFL /NDL /NJH /NJS >nul
+robocopy "%SRC%" "%DEST%" /E /XD "%SRC%\\backend\\data" "%SRC%\\backend\\backups" /R:1 /W:1 /NFL /NDL /NJH /NJS >nul
 if %errorlevel% GEQ 8 (
   echo Error al copiar archivos a %DEST%. Verifica permisos de administrador.
   pause

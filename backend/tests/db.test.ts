@@ -25,6 +25,12 @@ import {
 import { buildOrderReceiptBytes } from '../src/hardware/thermalPrinter.js';
 import { generateFamilyContractPdf, generateWeeklyStatementPdf } from '../src/pdf/pdfGenerator.js';
 import { seedDatabase } from '../src/db/seed.js';
+import {
+  REAL_CATALOG_CATEGORIES,
+  REAL_CATALOG_PRODUCTS,
+  seedDemoDataWithRealCatalog,
+  seedRealCatalog,
+} from '../src/db/catalog.js';
 
 const openDbs: Database.Database[] = [];
 
@@ -388,5 +394,31 @@ describe('Franco\'s Cafetería POS SQLite Schema & Repository', () => {
     const stmt = getWeeklyStatement(db, created.family.id, '2026-11-23', '2026-11-28');
     const stmtPdf = await generateWeeklyStatementPdf(stmt, settings);
     expect(stmtPdf.subarray(0, 5).toString('utf8')).toBe('%PDF-');
+  });
+
+  it('seeds the real 183-product Franco catalog cleanly for production (init) and demo (seed) modes', () => {
+    const prodDb = createTestDb();
+    const count = seedRealCatalog(prodDb);
+    expect(count).toBe(REAL_CATALOG_PRODUCTS.length);
+    expect(count).toBe(183);
+
+    const cats = prodDb
+      .prepare('SELECT slug FROM product_categories ORDER BY sort_order ASC')
+      .all() as Array<{ slug: string }>;
+    expect(cats.map((c) => c.slug)).toEqual(REAL_CATALOG_CATEGORIES.map((c) => c.slug));
+
+    // Production init keeps families and orders empty
+    expect((prodDb.prepare('SELECT COUNT(*) c FROM families').get() as { c: number }).c).toBe(0);
+    expect((prodDb.prepare('SELECT COUNT(*) c FROM orders').get() as { c: number }).c).toBe(0);
+
+    // Idempotent second call
+    expect(seedRealCatalog(prodDb)).toBe(183);
+
+    // Demo mode populates sample families & orders on top of the 183 real products
+    const demoDb = createTestDb();
+    const demo = seedDemoDataWithRealCatalog(demoDb);
+    expect(demo.productsCount).toBe(183);
+    expect(demo.familiesCount).toBe(3);
+    expect(demo.studentsCount).toBe(6);
   });
 });

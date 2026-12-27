@@ -6,6 +6,7 @@ import cors from 'cors';
 import { ZodError } from 'zod';
 import type Database from 'better-sqlite3';
 import { openDatabase } from './db/connection.js';
+import { seedRealCatalog } from './db/catalog.js';
 import { ensureMondayDispatchCycle } from './db/repository.js';
 import { getActiveTunnelOrigin, setServerPort } from './network/tunnelManager.js';
 import { resumeWhatsAppIfSaved } from './network/whatsappManager.js';
@@ -124,6 +125,7 @@ if (process.env.NODE_ENV !== 'test') {
   const PORT = Number(process.env.PORT || 3000);
   setServerPort(PORT);
   const db = openDatabase();
+  seedRealCatalog(db);
   ensureMondayDispatchCycle(db);
   const app = createApp(db);
 
